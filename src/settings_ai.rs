@@ -97,7 +97,14 @@ impl SettingsWindow {
             None,
             vec![row(
                 t,
-                &t!("settings-ai-on"),
+                &setting!(
+                    Ai,
+                    "ai-on",
+                    "settings-ai-on",
+                    "settings-ai-on-detail",
+                    keywords = ["assistant", "summarize", "translation"]
+                )
+                .label(),
                 &t!("settings-ai-on-detail"),
                 switch(t, settings.on)
                     .id("ai-on")
@@ -162,7 +169,29 @@ impl SettingsWindow {
             t,
             Some(&title),
             vec![
-                stacked_row(t, &t!("settings-ai-provider-label"), "", choice),
+                stacked_row(
+                    t,
+                    &setting!(
+                        Ai,
+                        "ai-provider-label",
+                        "settings-ai-provider-label",
+                        keywords = [
+                            "provider",
+                            "local",
+                            "ollama",
+                            "anthropic",
+                            "openai",
+                            "claude",
+                            "codex",
+                            "gemini",
+                            "antigravity"
+                        ],
+                        target_id = |_| "ai-on".into()
+                    )
+                    .label(),
+                    "",
+                    choice,
+                ),
                 div()
                     .px(dp(16.))
                     .py(dp(12.))
@@ -319,7 +348,15 @@ impl SettingsWindow {
         };
         stacked_row(
             t,
-            &t!("settings-ai-address"),
+            &setting!(
+                Ai,
+                "ai-address",
+                "settings-ai-address",
+                "settings-ai-address-detail",
+                keywords = ["url", "endpoint", "server", "ollama"],
+                target_id = |_| "ai-on".into()
+            )
+            .label(),
             &detail,
             div()
                 .flex()
@@ -373,7 +410,15 @@ impl SettingsWindow {
         let focus = self.ai.key.read(cx).focus_handle(cx);
         let key_row = stacked_row(
             t,
-            &t!("settings-ai-key"),
+            &setting!(
+                Ai,
+                "ai-key",
+                "settings-ai-key",
+                "settings-ai-key-detail",
+                keywords = ["token", "secret"],
+                target_id = |_| "ai-on".into()
+            )
+            .label(),
             &detail,
             div()
                 .flex()
@@ -510,7 +555,15 @@ impl SettingsWindow {
             .on_click(cx.listener(|this, _, _, cx| this.ai_list_models(cx)));
         stacked_row(
             t,
-            &t!("settings-ai-model"),
+            &setting!(
+                Ai,
+                "ai-model",
+                "settings-ai-model",
+                "settings-ai-model-detail",
+                keywords = ["llm"],
+                target_id = |_| "ai-on".into()
+            )
+            .label(),
             &t!("settings-ai-model-detail"),
             div()
                 .flex()
@@ -539,7 +592,15 @@ impl SettingsWindow {
         settings: &ai_settings::Settings,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = t!("settings-ai-limit");
+        let label = setting!(
+            Ai,
+            "ai-limit",
+            "settings-ai-limit",
+            "settings-ai-limit-detail",
+            keywords = ["tokens"],
+            target_id = |_| "ai-on".into()
+        )
+        .label();
         let names: Vec<String> = ai_settings::LIMITS
             .iter()
             .map(|n| crate::i18n::number(u64::from(*n)))
@@ -692,7 +753,19 @@ impl SettingsWindow {
             .child(select)
             .when_some(reason, |d, reason| d.child(meta(reason, t.text3)));
         vec![
-            stacked_row(t, &t!("settings-ai-cli-program"), "", program),
+            stacked_row(
+                t,
+                &setting!(
+                    Ai,
+                    "ai-cli-program",
+                    "settings-ai-cli-program",
+                    keywords = ["cli", "executable", "path"],
+                    target_id = |_| "ai-on".into()
+                )
+                .label(),
+                "",
+                program,
+            ),
             stacked_row(t, &t!("settings-ai-model"), &detail, select),
             div()
                 .px(dp(16.))
@@ -723,7 +796,15 @@ impl SettingsWindow {
             None,
             vec![row(
                 t,
-                &t!("settings-ai-try"),
+                &setting!(
+                    Ai,
+                    "ai-try",
+                    "settings-ai-try",
+                    "settings-ai-try-detail",
+                    keywords = ["test", "connection"],
+                    target_id = |_| "ai-on".into()
+                )
+                .label(),
                 &t!("settings-ai-try-detail"),
                 button(
                     t,

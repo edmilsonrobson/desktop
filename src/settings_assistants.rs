@@ -70,7 +70,14 @@ impl SettingsWindow {
             None,
             vec![row(
                 t,
-                &t!("settings-assistants-on"),
+                &setting!(
+                    Assistants,
+                    "mcp-on",
+                    "settings-assistants-on",
+                    "settings-assistants-on-detail",
+                    keywords = ["assistant", "mcp"]
+                )
+                .label(),
                 &t!("settings-assistants-on-detail"),
                 switch(t, on)
                     .id("mcp-on")
@@ -119,7 +126,14 @@ impl SettingsWindow {
             );
             rows.push(stacked_row(t, &email, &level_detail(level), choice));
         }
-        let title = t!("settings-assistants-accounts");
+        let title = setting!(
+            Assistants,
+            "mcp-accounts",
+            "settings-assistants-accounts",
+            keywords = ["permissions", "access", "send", "drafts", "read", "triage"],
+            target_id = |_| "mcp-on".into()
+        )
+        .label();
         out.push(group(t, Some(&title), rows));
         out.push(self.files_group(t, cx));
         if let Some(clients) = self.clients_group(t, cx) {
@@ -301,7 +315,14 @@ impl SettingsWindow {
         } else {
             line
         };
-        let title = t!("settings-assistants-files");
+        let title = setting!(
+            Assistants,
+            "mcp-files",
+            "settings-assistants-files",
+            keywords = ["attach", "folder", "attachments"],
+            target_id = |_| "mcp-on".into()
+        )
+        .label();
         group(t, Some(&title), vec![line])
     }
 
@@ -493,7 +514,14 @@ impl SettingsWindow {
                 }
             }),
         ));
-        let title = t!("settings-assistants-connect-title");
+        let title = setting!(
+            Assistants,
+            "mcp-connect-title",
+            "settings-assistants-connect-title",
+            keywords = ["mcp", "connection", "claude", "cursor"],
+            target_id = |_| "mcp-on".into()
+        )
+        .label();
         group(t, Some(&title), rows)
     }
 
@@ -573,7 +601,14 @@ impl SettingsWindow {
                 )
             })
             .collect();
-        let title = t!("settings-assistants-clients");
+        let title = setting!(
+            Assistants,
+            "mcp-clients",
+            "settings-assistants-clients",
+            keywords = ["permissions", "forget", "revoke"],
+            target_id = |_| "mcp-on".into()
+        )
+        .label();
         Some(group(t, Some(&title), rows))
     }
 
@@ -581,7 +616,14 @@ impl SettingsWindow {
     /// The latest few things assistants did, and a row to the page with all of them.
     fn activity_group(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let log: &[Entry] = self.assistants.as_ref().map_or(&[], |s| &s.log);
-        let title = t!("settings-assistants-activity");
+        let title = setting!(
+            Assistants,
+            "mcp-activity",
+            "settings-assistants-activity",
+            keywords = ["history", "audit", "clear"],
+            target_id = |_| "mcp-on".into()
+        )
+        .label();
         if log.is_empty() {
             return group(
                 t,

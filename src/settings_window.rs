@@ -901,7 +901,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Primary,
-                    &t!("settings-diagnostics-email"),
+                    &setting!(
+                        Diagnostics,
+                        "diagnostics-email",
+                        "settings-diagnostics-email",
+                        keywords = ["diagnostics", "report"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("diagnostics-email")
@@ -933,7 +939,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Secondary,
-                    &t!("settings-diagnostics-copy"),
+                    &setting!(
+                        Diagnostics,
+                        "diagnostics-copy",
+                        "settings-diagnostics-copy",
+                        keywords = ["diagnostics", "report"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("diagnostics-copy")
@@ -957,7 +969,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Secondary,
-                    &t!("settings-diagnostics-log"),
+                    &setting!(
+                        Diagnostics,
+                        "diagnostics-file",
+                        "settings-diagnostics-log",
+                        keywords = ["diagnostics", "report"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("diagnostics-file")
@@ -969,7 +987,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Secondary,
-                    &t!("settings-diagnostics-refresh"),
+                    &setting!(
+                        Diagnostics,
+                        "diagnostics-refresh",
+                        "settings-diagnostics-refresh",
+                        keywords = ["diagnostics", "report"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("diagnostics-refresh")
@@ -9644,7 +9668,13 @@ impl SettingsWindow {
                                 &if update_checking {
                                     t!("settings-about-checking")
                                 } else {
-                                    t!("settings-about-check")
+                                    setting!(
+                                        About,
+                                        "about-update",
+                                        "settings-about-check",
+                                        keywords = ["version", "upgrade", "restart"]
+                                    )
+                                    .label()
                                 },
                                 None,
                             )
@@ -9661,7 +9691,8 @@ impl SettingsWindow {
                             button(
                                 t,
                                 ButtonKind::Secondary,
-                                &t!("settings-about-website"),
+                                &setting!(About, "about-homepage", "settings-about-website")
+                                    .label(),
                                 None,
                             )
                             .id("about-homepage")
@@ -9672,14 +9703,19 @@ impl SettingsWindow {
                         // The newsletter question, again (`crate::news`), over the main
                         // window.
                         .child(
-                            button(t, ButtonKind::Secondary, &t!("settings-about-news"), None)
-                                .id("about-news")
-                                .stop(self.stops.get("about-news", cx), t)
-                                .press_soft()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    crate::show_main_window(cx);
-                                    this.owner.update(cx, |n, cx| n.open_news(false, cx));
-                                })),
+                            button(
+                                t,
+                                ButtonKind::Secondary,
+                                &setting!(About, "about-news", "settings-about-news").label(),
+                                None,
+                            )
+                            .id("about-news")
+                            .stop(self.stops.get("about-news", cx), t)
+                            .press_soft()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                crate::show_main_window(cx);
+                                this.owner.update(cx, |n, cx| n.open_news(false, cx));
+                            })),
                         ),
                 )
                 // The site's policies, as small links (wrapping in a narrow window).
@@ -9696,7 +9732,13 @@ impl SettingsWindow {
                         .child(about_link(
                             t,
                             "about-privacy",
-                            t!("settings-about-privacy"),
+                            setting!(
+                                About,
+                                "about-privacy",
+                                "settings-about-privacy",
+                                keywords = ["policy"]
+                            )
+                            .label(),
                             PRIVACY,
                             self.stops.get("about-privacy", cx),
                         ))
@@ -9704,7 +9746,13 @@ impl SettingsWindow {
                         .child(about_link(
                             t,
                             "about-terms",
-                            t!("settings-about-terms"),
+                            setting!(
+                                About,
+                                "about-terms",
+                                "settings-about-terms",
+                                keywords = ["conditions"]
+                            )
+                            .label(),
                             TERMS,
                             self.stops.get("about-terms", cx),
                         ))
@@ -9717,7 +9765,16 @@ impl SettingsWindow {
                                 .stop_text(self.stops.get("about-diagnostics", cx), t)
                                 .cursor_pointer()
                                 .hover(move |s| s.text_color(bright).underline())
-                                .child(t!("settings-tab-diagnostics"))
+                                .child(
+                                    setting!(
+                                        About,
+                                        "about-diagnostics",
+                                        "settings-tab-diagnostics",
+                                        "settings-diagnostics-detail",
+                                        keywords = ["logs", "report", "support"]
+                                    )
+                                    .label(),
+                                )
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.show(Tab::Diagnostics, None, cx)
                                 }))
