@@ -302,7 +302,8 @@ fn layer(
             }
             offset.y = offset.y.min(px(0.));
             scroll.set_offset(offset);
-            window.refresh();
+            // A refresh during prepaint is ignored. Draw the new offset next frame.
+            window.request_animation_frame();
         },
         move |bounds, _, window, _| {
             let Some(ring) = ring else { return };
