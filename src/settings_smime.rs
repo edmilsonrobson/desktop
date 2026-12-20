@@ -57,7 +57,16 @@ impl SettingsWindow {
                     let asked = account.clone();
                     rows.push(row(
                         t,
-                        &t!("settings-smime-certificate"),
+                        &setting!(
+                            Accounts,
+                            "smime-certificate",
+                            "settings-smime-certificate",
+                            "settings-smime-certificate-detail",
+                            keywords = ["s/mime", "smime", "security"],
+                            target_id = edit_account_target,
+                            available = has_account
+                        )
+                        .label(),
                         &t!("settings-smime-certificate-detail"),
                         button(t, ButtonKind::Secondary, &t!("settings-smime-import"), None)
                             .id("smime-import")
@@ -87,26 +96,49 @@ impl SettingsWindow {
         let (id, label, detail, on) = match switch {
             Switch::Sign => (
                 "smime-sign",
-                t!("settings-smime-sign"),
+                setting!(
+                    Accounts,
+                    "smime-sign",
+                    "settings-smime-sign",
+                    "settings-smime-sign-detail",
+                    keywords = ["s/mime", "smime", "security"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
                 t!("settings-smime-sign-detail"),
                 protection.sign,
             ),
             Switch::Encrypt => (
                 "smime-encrypt",
-                t!("settings-smime-encrypt"),
+                setting!(
+                    Accounts,
+                    "smime-encrypt",
+                    "settings-smime-encrypt",
+                    "settings-smime-encrypt-detail",
+                    keywords = ["s/mime", "smime", "security"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
                 t!("settings-smime-encrypt-detail"),
                 protection.encrypt,
             ),
         };
         let account = account.to_string();
-        self.toggle(t, id, &label, &detail, on, cx, move |n| {
-            let mut asked = n.settings.smime_of(&account);
-            match switch {
-                Switch::Sign => asked.sign ^= true,
-                Switch::Encrypt => asked.encrypt ^= true,
-            }
-            n.settings.set_smime_of(&account, asked);
-        })
+        row(
+            t,
+            &label,
+            &detail,
+            self.toggle_control(t, id, on, cx, move |n| {
+                let mut asked = n.settings.smime_of(&account);
+                match switch {
+                    Switch::Sign => asked.sign ^= true,
+                    Switch::Encrypt => asked.encrypt ^= true,
+                }
+                n.settings.set_smime_of(&account, asked);
+            }),
+        )
     }
 
     /// The system's Open dialog, then the file read, then its password asked.

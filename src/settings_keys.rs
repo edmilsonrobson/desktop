@@ -137,6 +137,12 @@ pub(super) struct Stop {
 }
 
 impl Stop {
+    /// A disabled control can be revealed by search but stays out of the Tab order.
+    pub(super) fn tab_stop(mut self, enabled: bool) -> Self {
+        self.focus = self.focus.tab_stop(enabled);
+        self
+    }
+
     /// The ring's corners for a control with these (a switch's 10.5, say).
     pub(super) fn round(mut self, radius: f32) -> Self {
         self.radius = radius;

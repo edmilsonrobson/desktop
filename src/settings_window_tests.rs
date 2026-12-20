@@ -84,6 +84,51 @@ fn sidebar_search_starts_focused_and_tab_reaches_the_sections() {
 }
 
 #[test]
+fn sidebar_search_tracks_sender_name_and_signature_availability() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    scx.simulate_input("composing");
+    let mut check = |name: bool, signatures: bool| {
+        settle(&mut scx, 2);
+        assert_eq!(
+            scx.debug_bounds("settings-result-sender-name").is_some(),
+            name
+        );
+        assert_eq!(
+            scx.debug_bounds("settings-result-signatures-by-address")
+                .is_some(),
+            signatures
+        );
+    };
+    check(true, false);
+    // Keep the same query as the account changes from IMAP to Gmail.
+    nimbra.update(cx, |n, cx| {
+        let account = &mut n.settings.accounts[0];
+        account.servers = None;
+        account.own.gmail_signature = "Best wishes".into();
+        cx.notify();
+    });
+    check(false, true);
+    nimbra.update(cx, |n, cx| {
+        n.settings
+            .import_gmail_signature(&ids[0], "me@work.example", "Best wishes")
+            .unwrap();
+        cx.notify();
+    });
+    check(false, false);
+    nimbra.update(cx, |n, cx| {
+        n.settings.accounts[0].aliases.push(crate::settings::Alias {
+            address: "alias@work.example".into(),
+            ..Default::default()
+        });
+        cx.notify();
+    });
+    check(false, true);
+}
+
+#[test]
 fn sidebar_search_reaches_shortcuts_hidden_by_a_previous_filter() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
@@ -108,6 +153,50 @@ fn sidebar_search_reaches_shortcuts_hidden_by_a_previous_filter() {
             assert!(s.record.is_none());
         })
         .unwrap();
+}
+
+#[test]
+fn sidebar_search_leaves_an_account_page_and_skips_disabled_accounts() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx) = launched_with(
+        &mut app,
+        &[
+            server_with("me@work.example", "w1"),
+            server_with("me@home.example", "h1"),
+        ],
+    );
+    nimbra.update(cx, |n, _| {
+        n.settings.off_accounts.insert(ids[0].clone());
+    });
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    settings
+        .update(cx, |s, _, cx| {
+            s.show(Tab::Accounts, None, cx);
+            s.open_account_page(Some(ids[1].clone()));
+        })
+        .unwrap();
+    settle(&mut scx, 2);
+    for (query, target) in [
+        ("nickname", "edit-account"),
+        ("choose a picture", "account-photo"),
+    ] {
+        let field = scx.debug_bounds("settings-search").unwrap();
+        scx.simulate_click(field.center(), gpui::Modifiers::none());
+        scx.simulate_input(query);
+        keys(settings, cx, "enter");
+        settle(&mut scx, 2);
+        settings
+            .update(cx, |s, window, cx| {
+                assert!(s.editing_account.is_none());
+                assert!(
+                    s.stops.handle((target, 1usize), cx).is_focused(window),
+                    "{query}"
+                );
+                assert!(s.stops.revealed());
+            })
+            .unwrap();
+    }
 }
 
 #[test]

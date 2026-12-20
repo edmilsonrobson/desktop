@@ -53,6 +53,15 @@ impl SettingsWindow {
                     this.pick_signature_picture(id.clone(), cx);
                 }
             }));
+        let picture = setting!(
+            Composing,
+            "signature-picture",
+            "settings-signature-picture",
+            "settings-signature-picture-detail",
+            keywords = ["signature"],
+            target_id = |_| "signatures".into(),
+            available = |n| !n.signature_accounts().is_empty()
+        );
         let row = match note {
             Some(note) => row_with(
                 t,
@@ -60,22 +69,13 @@ impl SettingsWindow {
                     .flex()
                     .flex_col()
                     .gap(dp(2.))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(t!("settings-signature-picture")),
-                    )
+                    .child(div().font_weight(FontWeight::MEDIUM).child(picture.label()))
                     .child(meta(note, t.rose))
                     .into_any_element(),
                 "",
                 pick,
             ),
-            None => row(
-                t,
-                &t!("settings-signature-picture"),
-                &t!("settings-signature-picture-detail"),
-                pick,
-            ),
+            None => row(t, &picture.label(), &picture.detail(), pick),
         };
         vec![row]
     }

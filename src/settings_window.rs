@@ -476,6 +476,30 @@ pub(super) struct SettingsWindow {
     _subscriptions: Vec<gpui::Subscription>,
 }
 
+/// Prefer the active account, falling back to the first enabled one.
+/// Both the pencil and picture picker require an enabled account.
+fn enabled_account_index(n: &Nimbra) -> usize {
+    n.settings
+        .accounts
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| !n.settings.off_accounts.contains(&a.id))
+        .min_by_key(|(_, a)| a.id != n.account_id)
+        .map_or(0, |(index, _)| index)
+}
+
+fn edit_account_target(n: &Nimbra) -> gpui::ElementId {
+    ("edit-account", enabled_account_index(n)).into()
+}
+
+fn has_account(n: &Nimbra) -> bool {
+    n.settings.on_accounts().next().is_some()
+}
+
+fn can_import_signature(n: &Nimbra, account: &str, html: &str) -> bool {
+    !html.is_empty() && !n.settings.has_signature_html(account, html)
+}
+
 impl SettingsWindow {
     /// `dark` comes from the app (which is busy opening this window, so it cannot be read
     /// here). The window opens on General; `show` moves it to another section.
@@ -2108,6 +2132,45 @@ pub(super) fn switch(t: &Theme, on: bool) -> Div {
 }
 
 impl SettingsWindow {
+    /// Dynamic lists (addresses, mailboxes, etc.) have a stable search target
+    /// on their heading. Individual names stay out of the search catalog.
+    fn setting_group(
+        &self,
+        t: &Theme,
+        setting: &'static SettingMeta,
+        card: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        debug_assert!(self.tab == setting.tab);
+        div()
+            .flex()
+            .flex_col()
+            .gap(dp(8.))
+            .child(
+                div()
+                    .id(setting.id)
+                    .stop(self.stops.get(setting.id, cx).tab_stop(false), t)
+                    .pl(dp(4.))
+                    .child(overline(crate::i18n::upper(&setting.label()), t.text3)),
+            )
+            .child(card)
+            .into_any_element()
+    }
+
+    fn toggle_control(
+        &self,
+        t: &Theme,
+        id: &'static str,
+        on: bool,
+        cx: &mut Context<Self>,
+        flip: impl Fn(&mut Nimbra) + 'static,
+    ) -> Stateful<Div> {
+        switch(t, on)
+            .id(id)
+            .stop(self.stops.get(id, cx).tab_stop(true).round(10.5), t)
+            .on_click(cx.listener(move |this, _, _, cx| this.set(cx, |n| flip(n))))
+    }
+
     /// A switch row that flips a preference.
     #[allow(clippy::too_many_arguments)]
     fn toggle(
@@ -3144,7 +3207,20 @@ impl SettingsWindow {
                     .when(!on, |d| d.opacity(0.5))
                     .when(on, |d| {
                         d.cursor_pointer()
-                            .tooltip(tip(t.dark, t!("settings-account-choose-picture"), ""))
+                            .tooltip(tip(
+                                t.dark,
+                                setting!(
+                                    Accounts,
+                                    "account-photo",
+                                    "settings-account-choose-picture",
+                                    keywords = ["avatar", "profile photo"],
+                                    target_id =
+                                        |n| ("account-photo", enabled_account_index(n)).into(),
+                                    available = has_account
+                                )
+                                .label(),
+                                "",
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let id = choose_for.clone();
                                 this.owner
@@ -3375,7 +3451,20 @@ impl SettingsWindow {
                                 .rounded(dp(8.))
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(hover))
-                                .tooltip(tip(t.dark, t!("settings-account-edit"), ""))
+                                .tooltip(tip(
+                                    t.dark,
+                                    setting!(
+                                        Accounts,
+                                        "account-edit",
+                                        "settings-account-edit",
+                                        keywords =
+                                            ["manage", "reorder", "switch", "enable", "disable"],
+                                        target_id = edit_account_target,
+                                        available = has_account
+                                    )
+                                    .label(),
+                                    "",
+                                ))
                                 .child(icon("draft", 15., t.text3))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.editing_account = Some(edit_for.clone());
@@ -3396,7 +3485,19 @@ impl SettingsWindow {
                             .rounded(dp(8.))
                             .cursor_pointer()
                             .hover(move |s| s.bg(rose.opacity(0.12)))
-                            .tooltip(tip(t.dark, t!("settings-sign-out"), ""))
+                            .tooltip(tip(
+                                t.dark,
+                                setting!(
+                                    Accounts,
+                                    "remove-account",
+                                    "settings-sign-out",
+                                    keywords = ["remove", "disconnect"],
+                                    target_id = |_| ("remove-account", 0usize).into(),
+                                    available = |n| !n.settings.accounts.is_empty()
+                                )
+                                .label(),
+                                "",
+                            ))
                             .group(SharedString::from(format!("remove-account-{i}")))
                             .child(icon("sign-out", 15., t.text3).group_hover(
                                 SharedString::from(format!("remove-account-{i}")),
@@ -3480,11 +3581,17 @@ impl SettingsWindow {
         if rows.is_empty() {
             rows.push(row(t, &t!("settings-no-account"), "", div()));
         }
+        let add = setting!(
+            Accounts,
+            "add-account",
+            "settings-account-add",
+            keywords = ["gmail", "imap", "jmap", "sign in"]
+        );
         let actions = div().flex().gap(dp(8.)).when(can_add, |d| {
             d.child(
-                button(t, ButtonKind::Secondary, &t!("settings-account-add"), None)
-                    .id("add-account")
-                    .stop(self.stops.get("add-account", cx), t)
+                button(t, ButtonKind::Secondary, &add.label(), None)
+                    .id(add.id)
+                    .stop(self.stops.get(add.id, cx), t)
                     .press_soft()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.tab = Tab::Accounts;
@@ -5039,7 +5146,16 @@ impl SettingsWindow {
                 0,
                 row(
                     t,
-                    &t!("settings-send-from"),
+                    &setting!(
+                        Composing,
+                        "send-from-account",
+                        "settings-send-from",
+                        "settings-send-from-detail",
+                        keywords = ["default account"],
+                        available = |n| n.settings.on_accounts().count() >= 2
+                            && n.settings.default_account().is_some()
+                    )
+                    .label(),
                     &t!("settings-send-from-detail"),
                     field,
                 ),
@@ -5050,18 +5166,51 @@ impl SettingsWindow {
         let by_address = self.alias_signatures(t, cx);
         let mut groups = vec![
             group(t, None, rows),
-            group(t, Some(&t!("settings-addresses")), addresses),
+            self.setting_group(
+                t,
+                setting!(
+                    Composing,
+                    "addresses",
+                    "settings-addresses",
+                    keywords = ["aliases", "send as", "reply to", "identity"]
+                ),
+                group(t, None, addresses),
+                cx,
+            ),
             div()
                 .px(dp(4.))
                 .mt(dp(-4.))
                 .child(meta(caption, t.text3))
                 .into_any_element(),
-            group(t, Some(&t!("settings-signatures")), signatures),
+            self.setting_group(
+                t,
+                setting!(
+                    Composing,
+                    "signatures",
+                    "settings-signatures",
+                    keywords = ["default", "html", "editor", "logo"]
+                ),
+                group(t, None, signatures),
+                cx,
+            ),
         ];
         if !by_address.is_empty() {
             groups.push(group(
                 t,
-                Some(&t!("settings-signatures-by-address")),
+                Some(
+                    &setting!(
+                        Composing,
+                        "signatures-by-address",
+                        "settings-signatures-by-address",
+                        keywords = ["gmail", "alias"],
+                        target_id = |_| "signatures".into(),
+                        available = |n| n.settings.accounts.iter().any(|a| {
+                            !a.aliases.is_empty()
+                                || can_import_signature(n, &a.id, &a.own.gmail_signature)
+                        })
+                    )
+                    .label(),
+                ),
                 by_address,
             ));
         }
@@ -5113,11 +5262,7 @@ impl SettingsWindow {
         let mut rows = Vec::new();
         // The account's own address: its signature is the account's default (the chips
         // above), so only Gmail's is offered here, while there is one to add.
-        if !account.own.gmail_signature.is_empty()
-            && !n
-                .settings
-                .has_signature_html(&account_id, &account.own.gmail_signature)
-        {
+        if can_import_signature(n, &account_id, &account.own.gmail_signature) {
             let (id, address) = (account_id.clone(), account.email.clone());
             let html = account.own.gmail_signature.clone();
             rows.push(row(
@@ -5151,10 +5296,7 @@ impl SettingsWindow {
                     .position(|(s, _)| s == id)
                     .map_or(0, |k| k + 2),
             };
-            let importable = !alias.gmail_signature.is_empty()
-                && !n
-                    .settings
-                    .has_signature_html(&account_id, &alias.gmail_signature);
+            let importable = can_import_signature(n, &account_id, &alias.gmail_signature);
             let (account_default, no_signature) = (
                 t!("settings-signature-account-default"),
                 t!("settings-signature-none"),
@@ -5378,7 +5520,16 @@ impl SettingsWindow {
         let focus = self.nickname.read(cx).focus_handle(cx);
         let name_row = row(
             t,
-            &t!("settings-account-nickname"),
+            &setting!(
+                Accounts,
+                "account-nickname",
+                "settings-account-nickname",
+                "settings-account-nickname-detail",
+                keywords = ["nickname"],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
             &t!("settings-account-nickname-detail"),
             div()
                 .relative()
@@ -5412,7 +5563,16 @@ impl SettingsWindow {
         };
         let color_row = stacked_row(
             t,
-            &t!("settings-account-color"),
+            &setting!(
+                Accounts,
+                "account-color",
+                "settings-account-color",
+                "settings-account-color-detail",
+                keywords = ["colour", "tint"],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
             &t!("settings-account-color-detail"),
             swatches,
         );
@@ -5488,7 +5648,30 @@ impl SettingsWindow {
         first.extend(self.account_space_row(t, &account.id, cx));
         let mut out = vec![
             group(t, None, first),
-            group(t, Some(&t!("settings-account-sign-in")), sign_in),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Accounts,
+                        "account-sign-in",
+                        "settings-account-sign-in",
+                        keywords = [
+                            "password",
+                            "credentials",
+                            "imap",
+                            "smtp",
+                            "jmap",
+                            "servers",
+                            "token",
+                            "login"
+                        ],
+                        target_id = edit_account_target,
+                        available = has_account
+                    )
+                    .label(),
+                ),
+                sign_in,
+            ),
         ];
         if account.kind() == AccountKind::Microsoft {
             out.push(self.shared_mailboxes(t, &account, cx));
@@ -5600,7 +5783,34 @@ impl SettingsWindow {
                 .child(meta(t!("settings-account-shared-detail"), t.text3))
                 .into_any_element(),
         );
-        group(t, Some(&t!("settings-account-shared")), rows)
+        group(
+            t,
+            Some(
+                &setting!(
+                    Accounts,
+                    "shared-mailboxes",
+                    "settings-account-shared",
+                    "settings-account-shared-detail",
+                    keywords = ["microsoft", "outlook"],
+                    target_id = |n| (
+                        "edit-account",
+                        n.settings
+                            .accounts
+                            .iter()
+                            .position(|a| a.kind() == AccountKind::Microsoft
+                                && !n.settings.off_accounts.contains(&a.id))
+                            .unwrap_or(0)
+                    )
+                        .into(),
+                    available = |n| n
+                        .settings
+                        .on_accounts()
+                        .any(|a| a.kind() == AccountKind::Microsoft)
+                )
+                .label(),
+            ),
+            rows,
+        )
     }
 
     /// Checks with Microsoft that the address typed can be opened (in the background; Add
@@ -5812,7 +6022,15 @@ impl SettingsWindow {
         let id = account.to_string();
         let clear_row = row(
             t,
-            &t!("settings-account-clear"),
+            &setting!(
+                Accounts,
+                "account-clear",
+                "settings-account-clear",
+                keywords = ["cache", "free space", "storage"],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
             &t!("settings-account-clear-detail", size = size.as_str()),
             button(
                 t,
@@ -5838,7 +6056,17 @@ impl SettingsWindow {
         );
         Some(group(
             t,
-            Some(&t!("settings-account-storage")),
+            Some(
+                &setting!(
+                    Accounts,
+                    "account-storage",
+                    "settings-account-storage",
+                    keywords = ["retention", "offline"],
+                    target_id = edit_account_target,
+                    available = has_account
+                )
+                .label(),
+            ),
             vec![keep_row, used_row, clear_row],
         ))
     }
@@ -5912,7 +6140,20 @@ impl SettingsWindow {
             let focus = self.own_name.read(cx).focus_handle(cx);
             rows.push(row(
                 t,
-                &t!("settings-addresses-name"),
+                &setting!(
+                    Composing,
+                    "sender-name",
+                    "settings-addresses-name",
+                    "settings-addresses-name-detail",
+                    keywords = ["sender", "from"],
+                    target_id = |_| "addresses".into(),
+                    available = |n| n
+                        .settings
+                        .accounts
+                        .iter()
+                        .any(|a| a.kind() != AccountKind::Gmail)
+                )
+                .label(),
                 &t!("settings-addresses-name-detail"),
                 div()
                     .relative()
@@ -6032,7 +6273,15 @@ impl SettingsWindow {
         if gmail {
             rows.push(row(
                 t,
-                &t!("settings-addresses-add-gmail"),
+                &setting!(
+                    Composing,
+                    "address-add",
+                    "settings-addresses-add-gmail",
+                    keywords = ["alias", "identity", "send as"],
+                    target_id = |_| "addresses".into(),
+                    available = |n| !n.settings.accounts.is_empty()
+                )
+                .label(),
                 &t!("settings-addresses-add-gmail-detail"),
                 button(
                     t,
@@ -6444,7 +6693,14 @@ impl SettingsWindow {
             button(
                 t,
                 ButtonKind::Secondary,
-                &t!("settings-signature-new"),
+                &setting!(
+                    Composing,
+                    "sig-new",
+                    "settings-signature-new",
+                    keywords = ["signature"],
+                    available = |n| !n.signature_accounts().is_empty()
+                )
+                .label(),
                 None,
             )
             .id("sig-new")
@@ -6605,7 +6861,15 @@ impl SettingsWindow {
                     button(
                         t,
                         ButtonKind::Secondary,
-                        &t!("settings-signature-make-default"),
+                        &setting!(
+                            Composing,
+                            "signature-default",
+                            "settings-signature-make-default",
+                            keywords = ["signature"],
+                            target_id = |_| "signatures".into(),
+                            available = |n| !n.signature_accounts().is_empty()
+                        )
+                        .label(),
                         None,
                     )
                     .id("sig-none-default")
@@ -6727,7 +6991,18 @@ impl SettingsWindow {
                         move |s| s.bg(rose.opacity(0.1)).border_color(rose.opacity(0.35))
                     })
                     .press_soft()
-                    .tooltip(tip(t.dark, t!("settings-signature-delete"), ""))
+                    .tooltip(tip(
+                        t.dark,
+                        setting!(
+                            Composing,
+                            "signature-delete",
+                            "settings-signature-delete",
+                            target_id = |_| "signatures".into(),
+                            available = |n| !n.settings.signatures.is_empty()
+                        )
+                        .label(),
+                        "",
+                    ))
                     .child(icon("trash", 15., t.rose))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.confirm_delete = Some(delete.clone());
@@ -6749,7 +7024,16 @@ impl SettingsWindow {
         let mode = self.sig_mode;
         let modes = [
             t!("settings-signature-text"),
-            t!("settings-signature-html"),
+            setting!(
+                Composing,
+                "signature-html",
+                "settings-signature-html",
+                "settings-signature-html-hint",
+                keywords = ["signature", "editor"],
+                target_id = |_| "signatures".into(),
+                available = |n| !n.signature_accounts().is_empty()
+            )
+            .label(),
             t!("settings-signature-preview"),
         ];
         let switch = self.choice_with(
