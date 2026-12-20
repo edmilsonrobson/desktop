@@ -1210,7 +1210,14 @@ impl SettingsWindow {
                     .hover(move |s| s.bg(hover))
                     .child(row(
                         t,
-                        &t!("settings-blocked"),
+                        &setting!(
+                            Privacy,
+                            "blocked-senders",
+                            "settings-blocked",
+                            "settings-blocked-what",
+                            keywords = ["unblock", "blacklist"]
+                        )
+                        .label(),
                         &t!("settings-blocked-what"),
                         div()
                             .flex()
@@ -2497,22 +2504,29 @@ impl SettingsWindow {
             n.settings.auto_update,
             n.save_to.clone(),
         );
-        let login_row = row(
+        let login_row = self.setting_row(
             t,
-            &t!("settings-login"),
-            "",
-            switch(t, login)
-                .id("login")
-                .stop(self.stops.get("login", cx).round(10.5), t)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.owner.update(cx, |n, cx| {
-                        match crate::system::set_open_at_login(!n.login_item) {
-                            Ok(()) => n.login_item = !n.login_item,
-                            Err(message) => n.notice = Some(message.into()),
-                        }
-                        cx.notify();
-                    });
-                })),
+            setting!(
+                General,
+                "login",
+                "settings-login",
+                keywords = ["startup", "launch"],
+                available = |_| crate::system::can_open_at_login()
+            ),
+            |id| {
+                switch(t, login)
+                    .id(id)
+                    .stop(self.stops.get(id, cx).round(10.5), t)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.owner.update(cx, |n, cx| {
+                            match crate::system::set_open_at_login(!n.login_item) {
+                                Ok(()) => n.login_item = !n.login_item,
+                                Err(message) => n.notice = Some(message.into()),
+                            }
+                            cx.notify();
+                        });
+                    }))
+            },
         );
         let every_options = [
             t!("settings-seconds", n = 10),
@@ -2521,15 +2535,20 @@ impl SettingsWindow {
             t!("settings-minutes", n = 5),
         ];
         let every_options: Vec<&str> = every_options.iter().map(|o| o.as_ref()).collect();
-        let every_label = t!("settings-check-every");
+        let every_label = setting!(
+            General,
+            "every",
+            "settings-check-every",
+            keywords = ["sync", "interval", "frequency"]
+        );
         let every_row = row(
             t,
-            &every_label,
+            &every_label.label(),
             "",
             self.choice(
                 t,
-                "every",
-                &every_label,
+                every_label.id,
+                &every_label.label(),
                 &every_options,
                 match every {
                     0..=20 => 0,
@@ -2562,16 +2581,21 @@ impl SettingsWindow {
             (Some(folder), false) => folder.display().to_string(),
             (None, false) => String::new(),
         };
-        let save_label = t!("settings-save-to");
+        let save_label = setting!(
+            General,
+            "save-to",
+            "settings-save-to",
+            keywords = ["downloads", "folder", "location"]
+        );
         let (downloads, ask) = (t!("settings-save-downloads"), t!("settings-save-ask"));
         let save_row = row(
             t,
-            &save_label,
+            &save_label.label(),
             &save_detail,
             self.choice_with(
                 t,
-                "save-to",
-                &save_label,
+                save_label.id,
+                &save_label.label(),
                 &[downloads.as_ref(), other.as_str(), ask.as_ref()],
                 match (&save_to.folder, save_to.ask) {
                     (_, true) => 2,
@@ -2652,18 +2676,25 @@ impl SettingsWindow {
             .and_then(Language::from_id)
             .and_then(|kept| Language::ALL.iter().position(|l| *l == kept))
             .map_or(0, |at| at + 1);
-        row(
+        self.setting_row(
             t,
-            &t!("settings-language"),
-            &t!("settings-language-detail"),
-            self.choice_list(t, "language", &options, selected, cx, |this, i, cx| {
-                let picked = i
-                    .checked_sub(1)
-                    .and_then(|at| Language::ALL.get(at))
-                    .map(|language| language.id().to_string());
-                this.owner.update(cx, |n, cx| n.set_language(picked, cx));
-                cx.notify();
-            }),
+            setting!(
+                General,
+                "language",
+                "settings-language",
+                "settings-language-detail",
+                keywords = ["locale"]
+            ),
+            |id| {
+                self.choice_list(t, id, &options, selected, cx, |this, i, cx| {
+                    let picked = i
+                        .checked_sub(1)
+                        .and_then(|at| Language::ALL.get(at))
+                        .map(|language| language.id().to_string());
+                    this.owner.update(cx, |n, cx| n.set_language(picked, cx));
+                    cx.notify();
+                })
+            },
         )
     }
 
@@ -2714,6 +2745,12 @@ impl SettingsWindow {
     }
 
     fn mail_app_row(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let default_app = setting!(
+            General,
+            "default-mail-app",
+            "settings-mail-app",
+            available = |_| bundled()
+        );
         let control = match &self.mail_app {
             None => div(),
             // Done: a soft mint badge, a check in a filled circle and the name.
@@ -2759,8 +2796,8 @@ impl SettingsWindow {
                         &t!("settings-mail-app-make-default"),
                         None,
                     )
-                    .id("default-mail-app")
-                    .stop(self.stops.get("default-mail-app", cx), t)
+                    .id(default_app.id)
+                    .stop(self.stops.get(default_app.id, cx).tab_stop(true), t)
                     .h(dp(MAIL_APP_CONTROL))
                     .press_soft()
                     .when(self.making_default, |b| b.opacity(0.5))
@@ -2777,11 +2814,15 @@ impl SettingsWindow {
             };
         // As tall as the button in every state, so the row keeps its height when it goes.
         let control = div()
+            .id("mail-app-status")
+            .when(self.mail_app.as_ref().is_none_or(|app| app.ours), |d| {
+                d.stop(self.stops.get(default_app.id, cx).tab_stop(false), t)
+            })
             .flex()
             .items_center()
             .h(dp(MAIL_APP_CONTROL))
             .child(control);
-        row(t, &t!("settings-mail-app"), &detail, control)
+        row(t, &default_app.label(), &detail, control)
     }
 
     /// ↑ or ↓ on an account's grip (at `at` of `count`): the account moves a place, and its
@@ -3861,7 +3902,13 @@ impl SettingsWindow {
         };
         let size_row = size_row(
             t,
-            &t!("settings-text-size"),
+            &setting!(
+                Appearance,
+                "settings-text-size",
+                "settings-text-size",
+                keywords = ["font", "reading"]
+            )
+            .label(),
             &t!(
                 "settings-text-size-detail",
                 size = super::text_size::size_name(size).to_lowercase()
@@ -4173,15 +4220,57 @@ impl SettingsWindow {
         let icons = cfg!(target_os = "macos").then(|| {
             group(
                 t,
-                Some(&t!("settings-app-icon")),
+                Some(
+                    &setting!(
+                        Appearance,
+                        "app-icon",
+                        "settings-app-icon",
+                        keywords = ["dock"],
+                        target_id = |_| ("app-icon", 0usize).into(),
+                        available = |_| cfg!(target_os = "macos")
+                    )
+                    .label(),
+                ),
                 vec![self.app_icons(t, cx)],
             )
         });
         [
-            group(t, Some(&t!("settings-theme")), vec![tiles, dark_emails_row]),
             group(
                 t,
-                Some(&t!("settings-colors")),
+                Some(
+                    &setting!(
+                        Appearance,
+                        "theme-tile",
+                        "settings-theme",
+                        keywords = ["light", "dark", "system", "mode"],
+                        target_id = |_| ("theme-tile", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![tiles, dark_emails_row],
+            ),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "colors-tile",
+                        "settings-colors",
+                        keywords = [
+                            "custom",
+                            "palette",
+                            "colours",
+                            "accent",
+                            "hex",
+                            "nord",
+                            "jetbrains",
+                            "mono",
+                            "meridian"
+                        ],
+                        target_id = |_| ("colors-tile", 0usize).into()
+                    )
+                    .label(),
+                ),
                 std::iter::once(colors_tiles)
                     .chain(
                         (colors == Colors::Custom)
@@ -4196,10 +4285,62 @@ impl SettingsWindow {
         .into_iter()
         .chain(icons)
         .chain([
-            group(t, Some(&t!("settings-inbox-type")), vec![inbox_tiles]),
-            group(t, Some(&t!("settings-reading-pane")), vec![pane_tiles]),
-            group(t, Some(&t!("settings-density")), vec![density_tiles]),
-            group(t, Some(&t!("settings-separation")), vec![separation_tiles]),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "inbox-type",
+                        "settings-inbox-type",
+                        keywords = ["starred first"],
+                        target_id = |_| ("inbox-type", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![inbox_tiles],
+            ),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "reading-pane",
+                        "settings-reading-pane",
+                        keywords = ["split", "layout", "right"],
+                        target_id = |_| ("reading-pane", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![pane_tiles],
+            ),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "density",
+                        "settings-density",
+                        keywords = ["compact", "comfortable", "spacing"],
+                        target_id = |_| ("density", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![density_tiles],
+            ),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "separation",
+                        "settings-separation",
+                        keywords = ["lines", "stripes", "separator"],
+                        target_id = |_| ("separation", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![separation_tiles],
+            ),
             group(
                 t,
                 None,
@@ -4211,9 +4352,42 @@ impl SettingsWindow {
                     .chain([order_row, conversations_row])
                     .collect(),
             ),
-            group(t, Some(&t!("settings-inbox-zero")), vec![zero_tiles]),
-            group(t, Some(&t!("settings-row-buttons")), row_buttons),
-            group_divided(t, Some(&t!("settings-pictures")), pictures),
+            group(
+                t,
+                Some(
+                    &setting!(
+                        Appearance,
+                        "inbox-zero",
+                        "settings-inbox-zero",
+                        keywords = ["classic", "sun", "moon"],
+                        target_id = |_| ("inbox-zero", 0usize).into()
+                    )
+                    .label(),
+                ),
+                vec![zero_tiles],
+            ),
+            self.setting_group(
+                t,
+                setting!(
+                    Appearance,
+                    "row-buttons",
+                    "settings-row-buttons",
+                    keywords = ["actions", "hover"]
+                ),
+                group(t, None, row_buttons),
+                cx,
+            ),
+            self.setting_group(
+                t,
+                setting!(
+                    Appearance,
+                    "profile-pictures",
+                    "settings-pictures",
+                    keywords = ["avatars", "sender", "photos", "logos"]
+                ),
+                group_divided(t, None, pictures),
+                cx,
+            ),
         ])
         .chain(self.sidebar_groups(t, cx))
         .collect()
@@ -4310,7 +4484,17 @@ impl SettingsWindow {
             },
         );
         vec![
-            group(t, Some(&t!("settings-sidebar")), rows),
+            self.setting_group(
+                t,
+                setting!(
+                    Appearance,
+                    "sidebar-mailboxes",
+                    "settings-sidebar",
+                    keywords = ["mailboxes", "folders", "hide", "show", "split inbox"]
+                ),
+                group(t, None, rows),
+                cx,
+            ),
             group(t, None, vec![row_switch]),
         ]
     }
@@ -4387,29 +4571,44 @@ impl SettingsWindow {
             .chain(PRESETS.iter().map(|c| colors_name(*c)))
             .collect();
         let names: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
-        let start = row(
+        let start = self.setting_row(
             t,
-            &t!("settings-custom-start"),
-            &t!("settings-custom-start-detail"),
-            self.choice_list(t, "custom-start", &names, 0, cx, |this, i, cx| {
-                if let Some(preset) = i.checked_sub(1).and_then(|i| PRESETS.get(i)) {
-                    this.custom_hex_for = None;
-                    this.owner
-                        .update(cx, |n, cx| n.start_custom_from(*preset, cx));
-                }
-            }),
+            setting!(
+                Appearance,
+                "custom-start",
+                "settings-custom-start",
+                "settings-custom-start-detail",
+                keywords = ["preset"],
+                target_id = |_| ("colors-tile", 0usize).into()
+            ),
+            |id| {
+                self.choice_list(t, id, &names, 0, cx, |this, i, cx| {
+                    if let Some(preset) = i.checked_sub(1).and_then(|i| PRESETS.get(i)) {
+                        this.custom_hex_for = None;
+                        this.owner
+                            .update(cx, |n, cx| n.start_custom_from(*preset, cx));
+                    }
+                })
+            },
         );
         let light = t!("settings-theme-light");
         let dark_name = t!("settings-theme-dark");
-        let editing_name = t!("settings-custom-editing");
+        let editing_name = setting!(
+            Appearance,
+            "custom-editing",
+            "settings-custom-editing",
+            "settings-custom-editing-detail",
+            keywords = ["custom colors"],
+            target_id = |_| ("colors-tile", 0usize).into()
+        );
         let editing = row(
             t,
-            &editing_name,
-            &t!("settings-custom-editing-detail"),
+            &editing_name.label(),
+            &editing_name.detail(),
             self.choice_with(
                 t,
-                "custom-editing",
-                &editing_name,
+                editing_name.id,
+                &editing_name.label(),
                 &[light.as_ref(), dark_name.as_ref()],
                 dark as usize,
                 cx,
@@ -4421,15 +4620,22 @@ impl SettingsWindow {
         );
         let in_color = t!("settings-custom-icons-color");
         let one_color = t!("settings-custom-icons-plain");
-        let icons_name = t!("settings-custom-icons");
+        let icons_name = setting!(
+            Appearance,
+            "custom-icons",
+            "settings-custom-icons",
+            "settings-custom-icons-detail",
+            keywords = ["custom colors"],
+            target_id = |_| ("colors-tile", 0usize).into()
+        );
         let icons = row(
             t,
-            &icons_name,
-            &t!("settings-custom-icons-detail"),
+            &icons_name.label(),
+            &icons_name.detail(),
             self.choice_with(
                 t,
-                "custom-icons",
-                &icons_name,
+                icons_name.id,
+                &icons_name.label(),
                 &[in_color.as_ref(), one_color.as_ref()],
                 side.sidebar_icons_plain as usize,
                 cx,
@@ -4831,7 +5037,15 @@ impl SettingsWindow {
             });
         let label = div()
             .font_weight(FontWeight::MEDIUM)
-            .child(t!("settings-apple-contacts"))
+            .child(
+                setting!(
+                    Privacy,
+                    "apple-contacts-switch",
+                    "settings-apple-contacts",
+                    available = |_| super::apple_contacts::ON_THIS_SYSTEM
+                )
+                .label(),
+            )
             .into_any_element();
         let card = div()
             .when(disabled, |d| {
@@ -4929,7 +5143,8 @@ impl SettingsWindow {
                 // The places of the sources shown above and below, for ↑ and ↓ on the grip.
                 let above = at.checked_sub(1).map(|a| order[a]);
                 let below = order.get(at + 1).copied();
-                let (label, detail) = source_words(source);
+                let source_setting = source_setting(source);
+                let (label, detail) = (source_setting.label(), source_setting.detail());
                 let id = setting.id.clone();
                 let flip = id.clone();
                 // The row as it shows, for its card while it is dragged (`glide::lifted`).
@@ -4961,7 +5176,7 @@ impl SettingsWindow {
                     .child(
                         switch(t, setting.enabled)
                             .id(("picture-source", i))
-                            .stop(self.stops.get(("picture-source", i), cx).round(10.5), t)
+                            .stop(self.stops.get(source_setting.id, cx).round(10.5), t)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let flip = flip.clone();
                                 this.owner.update(cx, |n, cx| {
@@ -5036,7 +5251,12 @@ impl SettingsWindow {
             n.settings.reader_images,
             n.settings.space_next_unread,
         );
-        let mark_label = t!("settings-mark-read");
+        let mark_label = setting!(
+            Reading,
+            "mark",
+            "settings-mark-read",
+            keywords = ["manually", "delay", "opened"]
+        );
         let mark_options = [
             t!("settings-mark-read-opened"),
             t!("settings-mark-read-after", n = 2),
@@ -5045,12 +5265,12 @@ impl SettingsWindow {
         let mark_options: Vec<&str> = mark_options.iter().map(|o| o.as_ref()).collect();
         let mark_row = row(
             t,
-            &mark_label,
+            &mark_label.label(),
             "",
             self.choice(
                 t,
-                "mark",
-                &mark_label,
+                mark_label.id,
+                &mark_label.label(),
                 &mark_options,
                 match mark {
                     MarkRead::Open => 0,
@@ -5132,8 +5352,14 @@ impl SettingsWindow {
     /// explanation says it only matters while the switch is off.
     fn images_from(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let entries = self.owner.read(cx).settings.images_from.clone();
-        let title = t!("settings-images-from");
-        let what = t!("settings-images-from-what");
+        let trusted = setting!(
+            Reading,
+            "images-from",
+            "settings-images-from",
+            "settings-images-from-what",
+            keywords = ["allowed senders", "trusted domains"]
+        );
+        let what = trusted.detail();
         let how = t!("settings-images-from-how");
         let note = |says: String| {
             div()
@@ -5144,10 +5370,15 @@ impl SettingsWindow {
         };
         if entries.is_empty() {
             return vec![
-                group(
+                self.setting_group(
                     t,
-                    Some(&title),
-                    vec![row(t, &t!("settings-images-from-none"), &how, div())],
+                    trusted,
+                    group(
+                        t,
+                        None,
+                        vec![row(t, &t!("settings-images-from-none"), &how, div())],
+                    ),
+                    cx,
                 ),
                 note(what.to_string()),
             ];
@@ -5177,7 +5408,10 @@ impl SettingsWindow {
                 )
             })
             .collect();
-        vec![group(t, Some(&title), rows), note(format!("{what} {how}"))]
+        vec![
+            self.setting_group(t, trusted, group(t, None, rows), cx),
+            note(format!("{what} {how}")),
+        ]
     }
 
     fn composing(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -5188,7 +5422,12 @@ impl SettingsWindow {
             n.settings.done_after_answer,
             n.settings.attachment_reminder,
         );
-        let undo_label = t!("settings-undo-send");
+        let undo_label = setting!(
+            Composing,
+            "undo",
+            "settings-undo-send",
+            keywords = ["delay", "cancel"]
+        );
         let undo_options = [
             t!("settings-undo-send-off"),
             t!("settings-seconds", n = 5),
@@ -5199,12 +5438,12 @@ impl SettingsWindow {
         let undo_options: Vec<&str> = undo_options.iter().map(|o| o.as_ref()).collect();
         let undo_row = row(
             t,
-            &undo_label,
+            &undo_label.label(),
             "",
             self.choice(
                 t,
-                "undo",
-                &undo_label,
+                undo_label.id,
+                &undo_label.label(),
                 &undo_options,
                 match undo {
                     0 => 0,
@@ -8259,7 +8498,13 @@ impl SettingsWindow {
         };
         let notify_row = row(
             t,
-            &t!("settings-notify"),
+            &setting!(
+                Notifications,
+                "notify",
+                "settings-notify",
+                keywords = ["notifications", "alerts", "banners"]
+            )
+            .label(),
             detail,
             switch(t, on)
                 .id("notify")
@@ -8286,7 +8531,12 @@ impl SettingsWindow {
         );
         let folders = [inbox.as_ref(), all_folders.as_ref()];
         let all_detail = t!("settings-notify-all-folders-detail");
-        let about_label = t!("settings-notify-about");
+        let about_label = setting!(
+            Notifications,
+            "notify-about",
+            "settings-notify-about",
+            keywords = ["inbox", "all folders"]
+        );
         let about_picked = usize::from(about == NotifyAbout::AllFolders);
         let about_detail = if about == NotifyAbout::AllFolders {
             all_detail.as_ref()
@@ -8296,12 +8546,12 @@ impl SettingsWindow {
         let about_row = if on {
             row(
                 t,
-                &about_label,
+                &about_label.label(),
                 about_detail,
                 self.choice(
                     t,
-                    "notify-about",
-                    &about_label,
+                    about_label.id,
+                    &about_label.label(),
                     &folders,
                     about_picked,
                     cx,
@@ -8313,12 +8563,12 @@ impl SettingsWindow {
         } else {
             row(
                 t,
-                &about_label,
+                &about_label.label(),
                 about_detail,
                 div().opacity(0.45).child(self.choice_with(
                     t,
-                    "notify-about",
-                    &about_label,
+                    about_label.id,
+                    &about_label.label(),
                     &folders,
                     about_picked,
                     cx,
@@ -8409,7 +8659,12 @@ impl SettingsWindow {
         // What the number counts: mail a filter files away is in a folder, not the inbox.
         // Like the sound, inert while there is no badge.
         let options = folders;
-        let counts_label = t!("settings-badge-counts");
+        let counts_label = setting!(
+            Notifications,
+            "badge-count",
+            "settings-badge-counts",
+            keywords = ["unread", "folders"]
+        );
         let picked = usize::from(counts == BadgeCount::AllFolders);
         let counts_detail = if counts == BadgeCount::AllFolders {
             all_detail.as_ref()
@@ -8419,12 +8674,12 @@ impl SettingsWindow {
         let counts_row = if badge {
             row(
                 t,
-                &counts_label,
+                &counts_label.label(),
                 counts_detail,
                 self.choice_with(
                     t,
-                    "badge-count",
-                    &counts_label,
+                    counts_label.id,
+                    &counts_label.label(),
                     &options,
                     picked,
                     cx,
@@ -8438,12 +8693,12 @@ impl SettingsWindow {
         } else {
             row(
                 t,
-                &counts_label,
+                &counts_label.label(),
                 counts_detail,
                 div().opacity(0.45).child(self.choice_with(
                     t,
-                    "badge-count",
-                    &counts_label,
+                    counts_label.id,
+                    &counts_label.label(),
                     &options,
                     picked,
                     cx,
@@ -8502,12 +8757,32 @@ impl SettingsWindow {
                     row(t, &name, detail, self.mute_switch(t, id, i, cx))
                 })
                 .collect();
-            groups.push(group(t, Some(&t!("settings-mute-new-mail")), switches));
+            groups.push(group(
+                t,
+                Some(
+                    &setting!(
+                        Notifications,
+                        "mute-account",
+                        "settings-mute-new-mail",
+                        keywords = ["silence", "account"],
+                        target_id = |_| ("mute-account", 0usize).into(),
+                        available = |n| !n.settings.accounts.is_empty()
+                    )
+                    .label(),
+                ),
+                switches,
+            ));
         }
-        groups.push(group(
+        groups.push(self.setting_group(
             t,
-            Some(&t!("settings-notification-buttons")),
-            buttons,
+            setting!(
+                Notifications,
+                "notification-buttons",
+                "settings-notification-buttons",
+                keywords = ["actions"]
+            ),
+            group(t, None, buttons),
+            cx,
         ));
         groups
     }
@@ -8547,7 +8822,23 @@ impl SettingsWindow {
             } else {
                 String::new()
             };
-            self.keep_mail_row(t, "keep-mail", None, keep, &detail, &hint, bar, cx)
+            self.keep_mail_row(
+                t,
+                setting!(
+                    Privacy,
+                    "keep-mail",
+                    "settings-keep-mail",
+                    "settings-keep-mail-every",
+                    keywords = ["storage", "retention", "download", "offline", "disk"]
+                )
+                .id,
+                None,
+                keep,
+                &detail,
+                &hint,
+                bar,
+                cx,
+            )
         };
         let fact = |name: &'static str, title: &str, text: &str| {
             div()
@@ -8589,7 +8880,14 @@ impl SettingsWindow {
                 let size = crate::storage::size(bytes);
                 Some(storage_row(
                     t,
-                    &t!("settings-used"),
+                    &setting!(
+                        Privacy,
+                        "storage-usage",
+                        "settings-used",
+                        keywords = ["storage", "disk usage", "space"],
+                        target_id = |_| "keep-mail".into()
+                    )
+                    .label(),
                     &t!(
                         "settings-used-detail",
                         accounts = accounts,
@@ -8616,7 +8914,13 @@ impl SettingsWindow {
                 .chain(used_row)
                 .chain([row(
                     t,
-                    &t!("settings-clear"),
+                    &setting!(
+                        Privacy,
+                        "clear-store",
+                        "settings-clear",
+                        keywords = ["storage", "cache", "delete", "local mail"]
+                    )
+                    .label(),
                     &clear_detail,
                     button(
                         t,
@@ -9942,28 +10246,39 @@ fn bundled() -> bool {
 }
 
 /// A source's name, and what it sends where.
-fn source_words(source: nimbra_core::avatars::Source) -> (SharedString, SharedString) {
+fn source_setting(source: nimbra_core::avatars::Source) -> &'static SettingMeta {
     use nimbra_core::avatars::Source;
     match source {
-        Source::Apple => (
-            t!("settings-apple-contacts"),
-            t!("settings-source-apple-detail"),
+        Source::Apple => setting!(
+            Appearance,
+            "source-apple",
+            "settings-apple-contacts",
+            "settings-source-apple-detail",
+            available = |n| super::apple_contacts::ON_THIS_SYSTEM && n.apple.wanted()
         ),
-        Source::Business => (
-            t!("settings-source-business"),
-            t!("settings-source-business-detail"),
+        Source::Business => setting!(
+            Appearance,
+            "source-business",
+            "settings-source-business",
+            "settings-source-business-detail"
         ),
-        Source::Gravatar => (
-            t!("settings-source-gravatar"),
-            t!("settings-source-gravatar-detail"),
+        Source::Gravatar => setting!(
+            Appearance,
+            "source-gravatar",
+            "settings-source-gravatar",
+            "settings-source-gravatar-detail"
         ),
-        Source::Website => (
-            t!("settings-source-website"),
-            t!("settings-source-website-detail"),
+        Source::Website => setting!(
+            Appearance,
+            "source-website",
+            "settings-source-website",
+            "settings-source-website-detail"
         ),
-        Source::Google => (
-            t!("settings-source-google"),
-            t!("settings-source-google-detail"),
+        Source::Google => setting!(
+            Appearance,
+            "source-google",
+            "settings-source-google",
+            "settings-source-google-detail"
         ),
     }
 }

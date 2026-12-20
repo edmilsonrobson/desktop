@@ -172,7 +172,17 @@ impl SettingsWindow {
                 Allow => ("guide-allow", t!("settings-guide-allow")),
                 Settings => ("guide-open", t!("settings-guide-open")),
                 Check => ("guide-check", t!("settings-guide-check")),
-                Test => ("guide-test", t!("settings-notification-send-test")),
+                Test => (
+                    "guide-test",
+                    setting!(
+                        Notifications,
+                        "guide-test",
+                        "settings-notification-send-test",
+                        keywords = ["banner", "permission", "alerts"],
+                        target_id = |_| "notify".into()
+                    )
+                    .label(),
+                ),
                 Seen => ("guide-seen", t!("settings-guide-seen")),
                 Missing => ("guide-missing", t!("settings-guide-not-seen")),
             };

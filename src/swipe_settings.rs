@@ -23,63 +23,82 @@ impl SettingsWindow {
                 this.owner.update(cx, |n, cx| n.set_swipes(next, cx));
             }
         };
-        let right = row(
-            t,
-            &t!("settings-swipe-right"),
-            &t!("settings-swipe-right-detail"),
+        let action = setting!(
+            General,
+            "swipe-right",
+            "settings-swipe-right",
+            "settings-swipe-right-detail",
+            keywords = ["gestures"]
+        );
+        let right = self.setting_row(t, action, |id| {
             self.choice_with(
                 t,
-                "swipe-right",
-                &t!("settings-swipe-right"),
+                id,
+                &action.label(),
                 &names,
                 place(swipes.right),
                 cx,
                 pick(|s, a| s.right = a),
-            ),
+            )
+        });
+        let action = setting!(
+            General,
+            "swipe-left",
+            "settings-swipe-left",
+            "settings-swipe-left-detail",
+            keywords = ["gestures"]
         );
-        let left = row(
-            t,
-            &t!("settings-swipe-left"),
-            &t!("settings-swipe-left-detail"),
+        let left = self.setting_row(t, action, |id| {
             self.choice_with(
                 t,
-                "swipe-left",
-                &t!("settings-swipe-left"),
+                id,
+                &action.label(),
                 &names,
                 place(swipes.left),
                 cx,
                 pick(|s, a| s.left = a),
-            ),
+            )
+        });
+        let action = setting!(
+            General,
+            "swipe-left-full",
+            "settings-swipe-left-full",
+            "settings-swipe-left-full-detail",
+            keywords = ["gestures"]
         );
-        let left_full = row(
-            t,
-            &t!("settings-swipe-left-full"),
-            &t!("settings-swipe-left-full-detail"),
+        let left_full = self.setting_row(t, action, |id| {
             self.choice_with(
                 t,
-                "swipe-left-full",
-                &t!("settings-swipe-left-full"),
+                id,
+                &action.label(),
                 &names,
                 place(swipes.left_full),
                 cx,
                 pick(|s, a| s.left_full = a),
-            ),
-        );
+            )
+        });
         // Kept with the swipes, not the settings: a switch row like `toggle`'s.
-        let mouse = row(
+        let mouse = self.setting_row(
             t,
-            &t!("settings-swipe-mouse"),
-            &t!("settings-swipe-mouse-detail"),
-            switch(t, swipes.mouse)
-                .id("swipe-mouse")
-                .stop(self.stops.get("swipe-mouse", cx).round(10.5), t)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let next = Swipes {
-                        mouse: !swipes.mouse,
-                        ..swipes
-                    };
-                    this.owner.update(cx, |n, cx| n.set_swipes(next, cx));
-                })),
+            setting!(
+                General,
+                "swipe-mouse",
+                "settings-swipe-mouse",
+                "settings-swipe-mouse-detail",
+                keywords = ["gestures"]
+            ),
+            |id| {
+                switch(t, swipes.mouse)
+                    .id(id)
+                    .stop(self.stops.get(id, cx).round(10.5), t)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let next = Swipes {
+                            mouse: !swipes.mouse,
+                            ..swipes
+                        };
+                        this.owner.update(cx, |n, cx| n.set_swipes(next, cx));
+                    }))
+            },
         );
         group(
             t,

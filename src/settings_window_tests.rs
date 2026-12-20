@@ -192,6 +192,31 @@ fn sidebar_search_reveals_the_preview_parent_even_when_the_switch_is_hidden() {
 }
 
 #[test]
+fn sidebar_search_omits_unavailable_settings_before_opening_their_section() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    scx.simulate_input("appearance");
+    settle(&mut scx, 2);
+    assert!(scx.debug_bounds("settings-result-account-colors").is_none());
+    assert!(
+        scx.debug_bounds("settings-result-unread-stand-out")
+            .is_some()
+    );
+    keys(settings, cx, "escape");
+    scx.simulate_input("remote images");
+    keys(settings, cx, "enter");
+    settle(&mut scx, 2);
+    assert_eq!(section(settings, cx), Tab::Reading.label());
+    settings
+        .update(cx, |s, window, cx| {
+            assert!(s.stops.handle("images", cx).is_focused(window));
+        })
+        .unwrap();
+}
+
+#[test]
 fn sidebar_search_tracks_sender_name_and_signature_availability() {
     let mut app = gpui::TestAppContext::single();
     let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);

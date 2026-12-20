@@ -128,7 +128,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Secondary,
-                    &t!("settings-backup-export"),
+                    &setting!(
+                        General,
+                        "backup-export",
+                        "settings-backup-export",
+                        keywords = ["backup"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("backup-export")
@@ -140,7 +146,13 @@ impl SettingsWindow {
                 button(
                     t,
                     ButtonKind::Secondary,
-                    &t!("settings-backup-import"),
+                    &setting!(
+                        General,
+                        "backup-import",
+                        "settings-backup-import",
+                        keywords = ["backup", "restore"]
+                    )
+                    .label(),
                     None,
                 )
                 .id("backup-import")
@@ -153,7 +165,14 @@ impl SettingsWindow {
             Some(&t!("settings-backup")),
             vec![stacked_row(
                 t,
-                &t!("settings-backup-title"),
+                &setting!(
+                    General,
+                    "backup",
+                    "settings-backup-title",
+                    "settings-backup-detail",
+                    target_id = |_| "backup-export".into()
+                )
+                .label(),
                 &detail,
                 buttons,
             )],
