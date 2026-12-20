@@ -14,6 +14,12 @@ use crate::settings::{
     BadgeCount, MarkRead, NotificationAction, NotifyAbout, TextSize, ThemeChoice,
 };
 use crate::theme::Colors;
+use settings_metadata::{SettingMeta, setting};
+
+#[path = "settings_metadata.rs"]
+mod settings_metadata;
+#[path = "settings_search.rs"]
+mod settings_search;
 
 #[path = "swipe_settings.rs"]
 mod swipe_settings;
@@ -48,7 +54,7 @@ const ABOUT_ICON: f32 = 96.;
 /// Above the sidebar's sections and the pane's heading. On a Mac the window's title bar is
 /// transparent and its traffic lights sit over the sidebar, so both start below them. Off a
 /// Mac the window has the system's title bar (or none, in a tiling window manager): the
-/// first section is as far from the top as from the sides (with the list's own 3 and 12),
+/// search field is as far from the top as from the sides (with its own 3 and 12),
 /// and the heading a little lower, clear of the window's edge.
 const SIDEBAR_TOP: f32 = if cfg!(target_os = "macos") { 49. } else { 9. };
 const PANE_TOP: f32 = if cfg!(target_os = "macos") { 44. } else { 16. };
@@ -435,6 +441,10 @@ pub(super) struct SettingsWindow {
     dialog_return: Option<FocusHandle>,
     /// Every control's keyboard focus, and the content's scroll (`settings_keys`).
     stops: Stops,
+    sidebar_search: Entity<TextInput>,
+    search_hits: Vec<&'static SettingMeta>,
+    search_at: usize,
+    search_scroll: gpui::ScrollHandle,
     /// The sections' focus: on the section shown, ↑ and ↓ going through them.
     sidebar_focus: FocusHandle,
     /// A segmented choice that just changed: the option it slides from, when, and a
@@ -523,6 +533,12 @@ impl SettingsWindow {
         let mut subscriptions = subscriptions;
         let record_focus = cx.focus_handle();
         let dialog_focus = cx.focus_handle();
+        let sidebar_search = field(cx, || t!("settings-search"));
+        subscriptions.push(
+            cx.subscribe(&sidebar_search, |this, _, event: &InputEvent, cx| {
+                this.search_event(event, cx);
+            }),
+        );
         let sc_search = cx.new(|cx| {
             let mut input =
                 TextInput::translated(cx, || t!("settings-shortcuts-search"), t.faint, t.violet);
@@ -615,8 +631,8 @@ impl SettingsWindow {
             pending_focus: match screen.as_str() {
                 "settings-shortcuts-record" => Some(record_focus.clone()),
                 "settings-shortcuts-reset" => Some(dialog_focus.clone()),
-                // The keyboard starts in the sections.
-                _ => Some(sidebar_focus.clone()),
+                // Start typing immediately, or Tab to the sections.
+                _ => Some(sidebar_search.read(cx).focus_handle(cx)),
             },
             sig_account: None,
             sig_pick,
@@ -693,6 +709,10 @@ impl SettingsWindow {
             dialog_buttons: [cx.focus_handle(), cx.focus_handle()],
             dialog_return: None,
             stops: Stops::new(),
+            sidebar_search,
+            search_hits: Vec::new(),
+            search_at: 0,
+            search_scroll: gpui::ScrollHandle::new(),
             sidebar_focus,
             slides: std::collections::HashMap::new(),
             mail_app: None,
@@ -761,6 +781,7 @@ impl SettingsWindow {
     /// Moves to a section; for Composing, to `account`'s addresses and signatures when one
     /// is given.
     pub(super) fn show(&mut self, tab: Tab, account: Option<String>, cx: &mut Context<Self>) {
+        self.clear_search(cx);
         if self.tab == Tab::Accounts && tab != Tab::Accounts {
             let id = cx.entity_id();
             let owner = self.owner.clone();
@@ -1413,9 +1434,11 @@ impl Render for SettingsWindow {
         crate::ui::apply_zoom(window);
         if self.titled_in != crate::i18n::language() {
             self.titled_in = crate::i18n::language();
+            self.refresh_search(cx);
             window.set_window_title(&t!("app-settings-window"));
         }
-        if self._activation.is_none() {
+        let opening = self._activation.is_none();
+        if opening {
             self.read_mail_app(cx);
             self._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
@@ -1459,8 +1482,24 @@ impl Render for SettingsWindow {
         // The pane beside the sections (210), at most 680 wide, inside its padding (40 a
         // side), then inside a card's border (1 a side) and a row's padding (16 a side).
         let width = from_screen(crate::csd::content_size(window).width);
-        self.single = width < SECTIONS_W + PAGE_MIN;
-        let (single, listing) = (self.single, self.single && self.listing);
+        // Default focus alone shouldn't replace an open page when the window narrows.
+        let single = width < SECTIONS_W + PAGE_MIN;
+        if single
+            && !self.single
+            && self
+                .sidebar_search
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+        {
+            if (opening && tab == Tab::General) || !self.sidebar_search.read(cx).text().is_empty() {
+                self.listing = true;
+            } else {
+                self.focus_into_page(window, cx);
+            }
+        }
+        self.single = single;
+        let listing = single && self.listing;
         let pane = if single { width } else { width - SECTIONS_W }.max(PAGE_FLOOR);
         // Less room at the sides in a narrow window.
         let side = if single { 24. } else { 40. };
@@ -1496,6 +1535,12 @@ impl Render for SettingsWindow {
             }),
             _ => None,
         };
+        // Both ways back share a focus stop: only one link is ever drawn.
+        let to_sections = subpage.is_none();
+        let back = subpage
+            .as_ref()
+            .map(|(label, _)| label.clone())
+            .or_else(|| single.then(|| t!("app-settings-window")));
         let dialog = self
             .remove_dialog(&t, cx)
             .or_else(|| self.delete_dialog(&t, cx))
@@ -1505,7 +1550,6 @@ impl Render for SettingsWindow {
             .or_else(|| self.import_dialog(&t, cx));
         let sidebar_focus = self.sidebar_focus.clone();
         let back_stop = self.stops.get("settings-back", cx);
-        let sections_stop = self.stops.get("settings-sections-back", cx);
         let root = div()
             // Its last pixels at a fractional scale (`ui::backdrop`).
             .children(crate::ui::backdrop(t.surface))
@@ -1530,7 +1574,7 @@ impl Render for SettingsWindow {
             .on_action(cx.listener(|this, _: &IntoPage, window, cx| {
                 crate::ui::set_keyboard_focus(true);
                 if this.single {
-                    this.focus_into_page(cx);
+                    this.focus_into_page(window, cx);
                     return;
                 }
                 this.stops.reveal();
@@ -1549,6 +1593,11 @@ impl Render for SettingsWindow {
             // Escape goes back from a page, as its back link does, and closes the window
             // from a section, as ⌘W does.
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                // After a resize a query can still exist behind the visible page.
+                if this.clear_search(cx) && (!this.single || this.listing) {
+                    window.focus(&this.sidebar_search.read(cx).focus_handle(cx), cx);
+                    return;
+                }
                 if !this.page_back(cx) && !this.back_to_sections(cx) {
                     // After this key press is handled: the window is busy dispatching it.
                     window.defer(cx, |window, _| window.remove_window());
@@ -1581,7 +1630,8 @@ impl Render for SettingsWindow {
                     .bg(t.sidebar)
                     .border_r_1()
                     .border_color(t.border)
-                    .child(
+                    .child(self.search_field(&t.in_sidebar(), cx))
+                    .child(if self.sidebar_search.read(cx).text().trim().is_empty() {
                         div()
                             .id("settings-sections")
                             .flex()
@@ -1640,16 +1690,18 @@ impl Render for SettingsWindow {
                                     )
                                     // The sections keep the focus, so ↑ ↓, Tab and the page keys go on from
                                     // here after a click too.
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                    .on_click(cx.listener(move |this, _, window, cx| {
                                         this.show(item, None, cx);
-                                        this.pending_focus = Some(if this.single {
-                                            this.stops.handle("settings-sections-back", cx)
+                                        if this.single {
+                                            this.focus_into_page(window, cx);
                                         } else {
-                                            this.sidebar_focus.clone()
-                                        });
+                                            this.pending_focus = Some(this.sidebar_focus.clone());
+                                        }
                                     }))
-                            })),
-                    ),
+                            }))
+                    } else {
+                        self.search_results(&t.in_sidebar(), cx)
+                    }),
             )
             // The section itself.
             .child(
@@ -1694,29 +1746,7 @@ impl Render for SettingsWindow {
                                     .pt(dp(PANE_TOP))
                                     .pb(dp(40.)),
                             })
-                            // In a window too narrow for the sections beside the page, the way
-                            // back to them (Escape too).
-                            .when(single && subpage.is_none(), |d| {
-                                d.child(
-                                    div()
-                                        .id("settings-sections-back")
-                                        .flex()
-                                        .items_center()
-                                        .gap(dp(4.))
-                                        .mb(dp(-10.))
-                                        .ml(dp(-4.))
-                                        .cursor_pointer()
-                                        .text_color(t.text2)
-                                        .hover(|s| s.text_color(t.text))
-                                        .child(icon("back", 14., t.text2))
-                                        .child(t!("app-settings-window"))
-                                        .stop_text(sections_stop, &t)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.back_to_sections(cx);
-                                        })),
-                                )
-                            })
-                            .when_some(subpage.clone(), |d, (back, _)| {
+                            .when_some(back, |d, back| {
                                 d.child(
                                     div()
                                         .id("settings-back")
@@ -1731,8 +1761,12 @@ impl Render for SettingsWindow {
                                         .child(icon("back", 14., t.text2))
                                         .child(back)
                                         .stop_text(back_stop, &t)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.page_back(cx);
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if to_sections {
+                                                this.back_to_sections(cx);
+                                            } else {
+                                                this.page_back(cx);
+                                            }
                                         })),
                                 )
                             })
@@ -2734,7 +2768,7 @@ impl SettingsWindow {
         self.show(tab, None, cx);
         if self.single && !listing {
             // The sections are hidden: the page's way back to them takes the focus.
-            self.focus_into_page(cx);
+            self.focus_into_page(window, cx);
         } else {
             self.listing = listing;
             window.focus(&self.sidebar_focus, cx);
@@ -2743,9 +2777,9 @@ impl SettingsWindow {
 
     /// From the sections, in a window too narrow for both: the page in their place, its
     /// link back to them focused, so Tab goes on into the page.
-    fn focus_into_page(&mut self, cx: &mut Context<Self>) {
+    fn focus_into_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.listing = false;
-        self.pending_focus = Some(self.stops.handle("settings-sections-back", cx));
+        window.focus(&self.stops.handle("settings-back", cx), cx);
         self.stops.reveal();
         cx.notify();
     }
@@ -2757,7 +2791,11 @@ impl SettingsWindow {
             return false;
         }
         self.listing = true;
-        self.pending_focus = Some(self.sidebar_focus.clone());
+        self.pending_focus = Some(if self.sidebar_search.read(cx).text().trim().is_empty() {
+            self.sidebar_focus.clone()
+        } else {
+            self.sidebar_search.read(cx).focus_handle(cx)
+        });
         cx.notify();
         true
     }
@@ -7750,15 +7788,27 @@ impl SettingsWindow {
                 preset = base.name()
             ),
         };
-        let label = t!("settings-shortcuts-keys-like");
+        let preset_setting = setting!(
+            Shortcuts,
+            "shortcut-preset",
+            "settings-shortcuts-keys-like",
+            keywords = [
+                "keyboard",
+                "bindings",
+                "preset",
+                "outlook",
+                "gmail",
+                "apple mail"
+            ]
+        );
         row(
             t,
-            &label,
+            &preset_setting.label(),
             &detail,
             self.choice_with(
                 t,
-                "shortcut-preset",
-                &label,
+                preset_setting.id,
+                &preset_setting.label(),
                 &names,
                 selected,
                 cx,
@@ -7775,7 +7825,7 @@ impl SettingsWindow {
                         this.reset_all_shortcuts(cx);
                     } else {
                         this.confirm_reset_shortcuts = true;
-                        this.dialog_return = Some(this.stops.handle("shortcut-preset", cx));
+                        this.dialog_return = Some(this.stops.handle(preset_setting.id, cx));
                         this.pending_focus = Some(this.dialog_focus.clone());
                         cx.notify();
                     }
@@ -8374,7 +8424,8 @@ impl SettingsWindow {
                     button(
                         t,
                         ButtonKind::Secondary,
-                        &t!("settings-shortcuts-reset-all"),
+                        &setting!(Shortcuts, "reset-shortcuts", "settings-shortcuts-reset-all")
+                            .label(),
                         None,
                     )
                     .id("reset-shortcuts")

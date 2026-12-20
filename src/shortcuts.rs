@@ -94,7 +94,11 @@ impl Shortcut {
     /// What Settings, the menus and the conflict prompt call it: the message
     /// `shortcuts-action-<id>`.
     pub fn name(&self) -> SharedString {
-        crate::i18n::lookup(&format!("shortcuts-action-{}", self.id), None)
+        crate::i18n::lookup(&self.name_key(), None)
+    }
+
+    pub(crate) fn name_key(&self) -> String {
+        format!("shortcuts-action-{}", self.id)
     }
 }
 

@@ -47,6 +47,10 @@ fn press(
         .expect("the Settings window is open");
     cx.run_until_parked();
     keys(settings, cx, key);
+    release(settings, cx, key);
+}
+
+fn release(settings: WindowHandle<SettingsWindow>, cx: &mut VisualTestContext, key: &'static str) {
     let up = gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse(key).expect("a key"),
     };
@@ -62,6 +66,116 @@ fn press(
 fn saved() -> crate::settings::Settings {
     crate::settings::flush();
     crate::settings::load()
+}
+
+#[test]
+fn sidebar_search_starts_focused_and_tab_reaches_the_sections() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    cx.cx.simulate_input(settings.into(), "undo");
+    settings
+        .read_with(cx, |settings, cx| {
+            assert_eq!(settings.sidebar_search.read(cx).text(), "undo");
+        })
+        .unwrap();
+    keys(settings, cx, "cmd-a backspace tab down");
+    assert_eq!(section(settings, cx), Tab::Accounts.label());
+}
+
+#[test]
+fn sidebar_search_reaches_shortcuts_hidden_by_a_previous_filter() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    settings
+        .update(cx, |s, _, cx| {
+            s.sc_search
+                .update(cx, |input, cx| input.set("unmatched".into(), 0, cx));
+        })
+        .unwrap();
+    scx.simulate_input("next conversation");
+    keys(settings, cx, "enter");
+    release(settings, cx, "enter");
+    settle(&mut scx, 2);
+    settings
+        .update(cx, |s, window, cx| {
+            assert!(s.tab == Tab::Shortcuts);
+            assert!(s.sc_search.read(cx).text().is_empty());
+            assert!(s.stops.handle(keys_stop("next"), cx).is_focused(window));
+            assert!(s.stops.revealed());
+            assert!(s.record.is_none());
+        })
+        .unwrap();
+}
+
+#[test]
+fn every_available_search_destination_has_a_control_on_its_page() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(
+        &mut app,
+        &[
+            server_with("me@work.example", "w1"),
+            server_with("me@home.example", "h1"),
+        ],
+    );
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    for tab in Tab::DRAWN {
+        for entry in settings_metadata::all().filter(|s| s.tab == tab) {
+            if !nimbra.read_with(cx, |n, _| entry.is_available(n)) {
+                continue;
+            }
+            settings
+                .update(cx, |s, _, cx| s.choose_result(entry, cx))
+                .unwrap();
+            settle(&mut scx, 2);
+            settings
+                .update(cx, |s, window, cx| {
+                    assert!(s.tab == tab, "wrong page for {}", entry.id);
+                    assert!(
+                        s.stops
+                            .handle(entry.target(s.owner.read(cx)), cx)
+                            .is_focused(window),
+                        "no focus for {}",
+                        entry.id
+                    );
+                    // A focus handle can exist even when no control was drawn for it.
+                    assert!(s.stops.revealed(), "missing search target for {}", entry.id);
+                })
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn narrowing_settings_focuses_the_account_pages_back_link() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = account_page(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    scx.simulate_resize(gpui::size(crate::ui::to_screen(480.), gpui::px(620.)));
+    settle(&mut scx, 2);
+    settings
+        .update(cx, |s, window, cx| {
+            assert!(s.editing_account.is_some());
+            assert!(s.stops.handle("settings-back", cx).is_focused(window));
+            assert!(s.stops.revealed());
+        })
+        .unwrap();
+    // The first Return goes back to Accounts, the next to the section list.
+    keys(settings, cx, "enter");
+    release(settings, cx, "enter");
+    assert!(
+        settings
+            .read_with(cx, |s, _| s.editing_account.is_none())
+            .unwrap()
+    );
+    assert!(scx.debug_bounds("settings-search").is_none());
+    keys(settings, cx, "enter");
+    release(settings, cx, "enter");
+    assert!(scx.debug_bounds("settings-search").is_some());
 }
 
 #[test]

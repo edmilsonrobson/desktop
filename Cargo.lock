@@ -4278,6 +4278,7 @@ dependencies = [
  "gpui_platform",
  "gpui_platform_windows",
  "image",
+ "inventory",
  "jiff 0.2.46",
  "libc",
  "libsqlite3-sys",

@@ -8,7 +8,7 @@ use fluent_syntax::ast;
 use super::*;
 
 /// A locale's messages and terms for `os`, each with the variables it fills in.
-fn entries(language: Language, os: Os) -> BTreeMap<String, BTreeSet<String>> {
+pub(crate) fn entries(language: Language, os: Os) -> BTreeMap<String, BTreeSet<String>> {
     let mut found = BTreeMap::new();
     for (name, text) in files(language, os) {
         let resource = fluent_syntax::parser::parse(text)

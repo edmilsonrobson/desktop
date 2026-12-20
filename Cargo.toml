@@ -27,6 +27,8 @@ getrandom = "0.4"
 # On Linux GPUI draws through Wayland in a Wayland session and through X11 in an X11 one
 # (NIMBRA_X11=1 holds it to X11, through XWayland; `src/session.rs`).
 gpui = { version = "0.3.0", default-features = false, features = ["font-kit", "windows-manifest", "wayland", "x11"] }
+# Already built for GPUI's actions: collect searchable settings at their row definitions.
+inventory = "0.3"
 # The platform GPUI runs on (`gpui_platform::application()` in `src/main.rs`). Shaders are
 # compiled when the app starts, so building needs no Metal toolchain.
 gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }

@@ -182,6 +182,12 @@ impl Stops {
         self.reveal.set(true);
     }
 
+    /// Only the focused control's layout clears the reveal request.
+    #[cfg(test)]
+    pub(super) fn revealed(&self) -> bool {
+        !self.reveal.get()
+    }
+
     /// An empty layer over a control (a text field, which is not a `Stop`) that scrolls it into
     /// view when the keyboard moves to it.
     pub(super) fn reveal_for(&self, focus: &FocusHandle) -> impl IntoElement {

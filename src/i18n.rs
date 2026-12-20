@@ -552,4 +552,4 @@ fn bundle(language: Language, os: Os) -> Bundle {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
