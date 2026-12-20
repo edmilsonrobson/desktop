@@ -83,6 +83,16 @@ Things review checks on every UI change:
 A bug that happens sometimes usually means two pieces of code disagree about who owns the state. Prefer the change
 that removes code. A large change to save a little isn't worth it.
 
+### Searchable settings
+
+Declare a setting where its row is built. For example, `self.toggle` takes
+`setting!(Reading, "images", "settings-images", "settings-images-detail")` with the section, control ID,
+label key and optional detail key. Search collects these declarations even before the page opens.
+Use the same macro with `self.setting_row` for a custom control and use the ID it supplies for keyboard focus.
+
+Use `target_id` to point to an always-visible parent when a row can be hidden. Use `available` for settings
+that don't apply on this system or with these accounts. Disabled switches keep their own ID.
+
 ### Every setting is in the backup
 
 Settings › General › Backup exports and imports everything someone set up, so a new computer can pick up where

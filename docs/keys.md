@@ -101,6 +101,14 @@ or `Space`, and `esc`.
 | `⌘H` | Hide Nimbra |
 | `?` | Every shortcut on one sheet (`←` `→` or `1` to `5` switch its tabs, `esc` or `?` closes it) |
 
+### Search in Settings
+
+When Settings opens, start typing to search or press `⇥` to reach the section list. From the list, `⇧⇥`
+returns to search. Use `↑` and `↓` to pick a result and `↵` to jump to it without changing the setting.
+Press `esc` to clear the search. For a setting that depends on another control, search can take you to its parent,
+such as **Density** for two-line previews. For account settings, use the highlighted pencil to open
+the account. You can also search for a keyboard shortcut by its action name.
+
 ## Always the same
 
 These keys can't be changed, and no shortcut can take them.

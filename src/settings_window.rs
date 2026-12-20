@@ -2157,6 +2157,54 @@ impl SettingsWindow {
             .into_any_element()
     }
 
+    /// A registered row owns its label even when the control is custom or disabled.
+    fn setting_row<E: IntoElement>(
+        &self,
+        t: &Theme,
+        setting: &'static SettingMeta,
+        control: impl FnOnce(&'static str) -> E,
+    ) -> AnyElement {
+        self.setting_row_with(t, setting, control, |label| label)
+    }
+
+    /// Some labels have an extra control beside them, like the sound preview.
+    fn setting_row_with<E: IntoElement>(
+        &self,
+        t: &Theme,
+        setting: &'static SettingMeta,
+        control: impl FnOnce(&'static str) -> E,
+        decorate: impl FnOnce(Div) -> Div,
+    ) -> AnyElement {
+        debug_assert!(self.tab == setting.tab, "wrong section for {}", setting.id);
+        #[cfg(test)]
+        assert!(
+            settings_metadata::all().any(|s| std::ptr::eq(s, setting)),
+            "use setting! to declare {} at its row",
+            setting.id
+        );
+        let label = div().font_weight(FontWeight::MEDIUM).child(setting.label());
+        row_with(
+            t,
+            decorate(label)
+                .debug_selector(|| setting.id.into())
+                .into_any_element(),
+            &setting.detail(),
+            control(setting.id),
+        )
+    }
+
+    /// A switch row that flips a preference.
+    fn toggle(
+        &self,
+        t: &Theme,
+        setting: &'static SettingMeta,
+        on: bool,
+        cx: &mut Context<Self>,
+        flip: impl Fn(&mut Nimbra) + 'static,
+    ) -> AnyElement {
+        self.setting_row(t, setting, |id| self.toggle_control(t, id, on, cx, flip))
+    }
+
     fn toggle_control(
         &self,
         t: &Theme,
@@ -2171,45 +2219,31 @@ impl SettingsWindow {
             .on_click(cx.listener(move |this, _, _, cx| this.set(cx, |n| flip(n))))
     }
 
-    /// A switch row that flips a preference.
-    #[allow(clippy::too_many_arguments)]
-    fn toggle(
+    /// Search can reveal an inert switch, but Tab skips it.
+    fn disabled_toggle(
         &self,
         t: &Theme,
         id: &'static str,
-        label: &str,
-        detail: &str,
         on: bool,
         cx: &mut Context<Self>,
-        flip: impl Fn(&mut Nimbra) + 'static,
-    ) -> AnyElement {
-        row(
-            t,
-            label,
-            detail,
-            switch(t, on)
-                .id(id)
-                .stop(self.stops.get(id, cx).round(10.5), t)
-                .on_click(cx.listener(move |this, _, _, cx| this.set(cx, |n| flip(n)))),
-        )
+    ) -> Stateful<Div> {
+        switch(t, on)
+            .id(id)
+            .stop(self.stops.get(id, cx).tab_stop(false).round(10.5), t)
+            .opacity(0.45)
+            .cursor_default()
     }
 
     /// A switch row that flips part of the list's look (`ListLook`), saved with it.
-    #[allow(clippy::too_many_arguments)]
     fn look_toggle(
         &self,
         t: &Theme,
-        id: &'static str,
-        label: &str,
-        detail: &str,
+        setting: &'static SettingMeta,
         on: bool,
         cx: &mut Context<Self>,
         flip: fn(&mut ListLook),
     ) -> AnyElement {
-        row(
-            t,
-            label,
-            detail,
+        self.setting_row(t, setting, |id| {
             switch(t, on)
                 .id(id)
                 .stop(self.stops.get(id, cx).round(10.5), t)
@@ -2219,8 +2253,8 @@ impl SettingsWindow {
                         flip(&mut next);
                         n.set_look(next, cx);
                     });
-                })),
-        )
+                }))
+        })
     }
 
     /// A segmented choice of a preference; `pick` receives the index chosen and the
@@ -2556,26 +2590,24 @@ impl SettingsWindow {
         } else {
             t!("settings-tray-none")
         };
+        let tray = setting!(
+            General,
+            "tray",
+            "settings-tray",
+            "settings-tray-detail",
+            keywords = ["menu bar", "background"]
+        );
         let tray_row = row(
             t,
-            &t!("settings-tray"),
+            &tray.label(),
             &tray_detail,
             switch(t, kept)
-                .id("tray")
-                .stop(self.stops.get("tray", cx).round(10.5), t)
+                .id(tray.id)
+                .stop(self.stops.get(tray.id, cx).round(10.5), t)
                 .on_click(cx.listener(move |_, _, _, cx| {
                     crate::tray::set_kept_in_tray(!kept);
                     cx.notify();
                 })),
-        );
-        let update_row = self.toggle(
-            t,
-            "auto-update",
-            &t!("settings-auto-update"),
-            &t!("settings-auto-update-detail"),
-            updating,
-            cx,
-            |n| n.settings.auto_update = !n.settings.auto_update,
         );
         // Opening at login needs macOS 13 on a Mac. Updating is everywhere; on Linux only the
         // .deb's Nimbra has a package source to update from.
@@ -2583,8 +2615,17 @@ impl SettingsWindow {
         if crate::system::can_open_at_login() {
             rows.insert(0, login_row);
         }
-        if !cfg!(target_os = "linux") || crate::update::enabled() {
-            rows.push(update_row);
+        let updates = setting!(
+            General,
+            "auto-update",
+            "settings-auto-update",
+            "settings-auto-update-detail",
+            available = |_| !cfg!(target_os = "linux") || crate::update::enabled(),
+        );
+        if updates.is_available(self.owner.read(cx)) {
+            rows.push(self.toggle(t, updates, updating, cx, |n| {
+                n.settings.auto_update = !n.settings.auto_update
+            }));
         }
         if bundled() {
             rows.insert(0, self.mail_app_row(t, cx));
@@ -3681,7 +3722,6 @@ impl SettingsWindow {
     fn appearance(&mut self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = self.owner.read(cx);
         let conversations = n.settings.conversations;
-        let several_accounts = n.settings.on_accounts().count() > 1;
         let (theme, dark_emails, colors, size, zoom, newest_first, subject_own_line, look) = (
             n.settings.theme,
             n.settings.dark_emails,
@@ -3860,14 +3900,18 @@ impl SettingsWindow {
         // Only the sizes the main window fits on its screen at (`ui::sizes_that_fit`).
         let steps = crate::ui::sizes_that_fit(crate::ui::main_screen_room(cx));
         let labels: Vec<String> = steps.iter().map(|s| format!("{s}%")).collect();
-        let zoom_row = row(
-            t,
-            &t!("settings-interface-size"),
-            &t!("settings-interface-size-detail"),
+        let zoom_setting = setting!(
+            Appearance,
+            "interface-size",
+            "settings-interface-size",
+            "settings-interface-size-detail",
+            keywords = ["zoom", "scale"]
+        );
+        let zoom_row = self.setting_row(t, zoom_setting, |id| {
             self.choice_with(
                 t,
-                "interface-size",
-                &t!("settings-interface-size"),
+                id,
+                &zoom_setting.label(),
                 &labels.iter().map(String::as_str).collect::<Vec<_>>(),
                 steps.iter().position(|s| *s == zoom).unwrap_or(1),
                 cx,
@@ -3875,13 +3919,16 @@ impl SettingsWindow {
                     this.owner
                         .update(cx, |n, cx| n.set_interface_zoom(steps[i], cx));
                 },
-            ),
-        );
+            )
+        });
         let order_row = self.toggle(
             t,
-            "newest-first",
-            &t!("settings-newest-first"),
-            &t!("settings-newest-first-detail"),
+            setting!(
+                Appearance,
+                "newest-first",
+                "settings-newest-first",
+                "settings-newest-first-detail"
+            ),
             newest_first,
             cx,
             |n| n.settings.newest_first = !n.settings.newest_first,
@@ -4006,9 +4053,13 @@ impl SettingsWindow {
         let lines_row = (look.density == Density::Default || !look.no_split).then(|| {
             self.toggle(
                 t,
-                "subject-own-line",
-                &t!("settings-subject-own-line"),
-                &t!("settings-subject-own-line-detail"),
+                setting!(
+                    Appearance,
+                    "subject-own-line",
+                    "settings-subject-own-line",
+                    "settings-subject-own-line-detail",
+                    target_id = |_| ("density", 0usize).into()
+                ),
                 subject_own_line,
                 cx,
                 |n| n.settings.subject_own_line = !n.settings.subject_own_line,
@@ -4019,9 +4070,14 @@ impl SettingsWindow {
         let preview_row = (look.density == Density::Default && subject_own_line).then(|| {
             self.look_toggle(
                 t,
-                "two-line-preview",
-                &t!("settings-two-line-preview"),
-                &t!("settings-two-line-preview-detail"),
+                setting!(
+                    Appearance,
+                    "two-line-preview",
+                    "settings-two-line-preview",
+                    "settings-two-line-preview-detail",
+                    keywords = ["two-line"],
+                    target_id = |_| ("density", 0usize).into()
+                ),
                 look.two_line_preview,
                 cx,
                 |look| look.two_line_preview = !look.two_line_preview,
@@ -4029,62 +4085,86 @@ impl SettingsWindow {
         });
         let unread_row = self.look_toggle(
             t,
-            "unread-stand-out",
-            &t!("settings-unread-stand-out"),
-            &t!("settings-unread-stand-out-detail"),
+            setting!(
+                Appearance,
+                "unread-stand-out",
+                "settings-unread-stand-out",
+                "settings-unread-stand-out-detail"
+            ),
             look.unread_stand_out,
             cx,
             |look| look.unread_stand_out = !look.unread_stand_out,
         );
         // Only a list of several accounts has rows to tell apart.
-        let account_colors_row = several_accounts.then(|| {
-            self.look_toggle(
-                t,
-                "account-colors",
-                &t!("settings-account-colors"),
-                &t!("settings-account-colors-detail"),
-                look.account_colors,
-                cx,
-                |look| look.account_colors = !look.account_colors,
-            )
+        let account_colors = setting!(
+            Appearance,
+            "account-colors",
+            "settings-account-colors",
+            "settings-account-colors-detail",
+            available = |n| n.settings.on_accounts().count() > 1,
+        );
+        let account_colors_row = account_colors.is_available(self.owner.read(cx)).then(|| {
+            self.look_toggle(t, account_colors, look.account_colors, cx, |look| {
+                look.account_colors = !look.account_colors
+            })
         });
         // The mail list is listed again the other way at once (`Nimbra::set_conversations`).
-        let conversations_row = row(
+        let conversations_row = self.setting_row(
             t,
-            &t!("settings-conversations"),
-            &t!("settings-conversations-detail"),
-            switch(t, conversations)
-                .id("conversations")
-                .stop(self.stops.get("conversations", cx).round(10.5), t)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.owner
-                        .update(cx, |n, cx| n.set_conversations(!conversations, cx));
-                })),
+            setting!(
+                Appearance,
+                "conversations",
+                "settings-conversations",
+                "settings-conversations-detail",
+                keywords = ["threads", "threading"]
+            ),
+            |id| {
+                switch(t, conversations)
+                    .id(id)
+                    .stop(self.stops.get(id, cx).round(10.5), t)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.owner
+                            .update(cx, |n, cx| n.set_conversations(!conversations, cx));
+                    }))
+            },
         );
         // Every window draws them, or not, from its next frame (`scrollbars.rs`).
         let scrollbars = crate::scrollbars::shown();
-        let scrollbars_row = row(
+        let scrollbars_row = self.setting_row(
             t,
-            &t!("settings-scrollbars"),
-            &t!("settings-scrollbars-detail"),
-            switch(t, scrollbars)
-                .id("scrollbars")
-                .stop(self.stops.get("scrollbars", cx).round(10.5), t)
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    crate::scrollbars::set_shown(!scrollbars);
-                    cx.refresh_windows();
-                })),
+            setting!(
+                Appearance,
+                "scrollbars",
+                "settings-scrollbars",
+                "settings-scrollbars-detail",
+                keywords = ["scrollbars"]
+            ),
+            |id| {
+                switch(t, scrollbars)
+                    .id(id)
+                    .stop(self.stops.get(id, cx).round(10.5), t)
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        crate::scrollbars::set_shown(!scrollbars);
+                        cx.refresh_windows();
+                    }))
+            },
         );
         // Under the theme, as part of how the dark one looks: light emails darkened with it
         // (`dark_mail.js`, on every platform), or left as their senders made them.
         let dark_emails_row = self.toggle(
             t,
-            "dark-emails",
-            &t!("settings-dark-emails"),
-            &t!("settings-dark-emails-detail"),
+            setting!(
+                Appearance,
+                "dark-emails",
+                "settings-dark-emails",
+                "settings-dark-emails-detail",
+                keywords = ["dark mode"]
+            ),
             dark_emails,
             cx,
-            |n| n.settings.dark_emails = !n.settings.dark_emails,
+            |n| {
+                n.settings.dark_emails = !n.settings.dark_emails;
+            },
         );
         let row_buttons = self.row_buttons(t, cx);
         let pictures = self.profile_pictures(t, cx);
@@ -4202,16 +4282,24 @@ impl SettingsWindow {
                 ));
                 continue;
             }
-            rows.push(self.toggle(t, id, &title, "", shown, cx, move |n| {
-                let hidden = n.sidebar_now().is_hidden(view);
-                n.mark_hidden(view, !hidden);
-            }));
+            rows.push(row(
+                t,
+                &title,
+                "",
+                self.toggle_control(t, id, shown, cx, move |n| {
+                    let hidden = n.sidebar_now().is_hidden(view);
+                    n.mark_hidden(view, !hidden);
+                }),
+            ));
         }
         let row_switch = self.toggle(
             t,
-            "sidebar-hidden-row",
-            &t!("settings-sidebar-hidden-row"),
-            &t!("settings-sidebar-hidden-row-detail"),
+            setting!(
+                Appearance,
+                "sidebar-hidden-row",
+                "settings-sidebar-hidden-row",
+                "settings-sidebar-hidden-row-detail"
+            ),
             hidden_row,
             cx,
             |n| {
@@ -4236,28 +4324,31 @@ impl SettingsWindow {
         RowButton::ALL
             .into_iter()
             .map(|button| {
-                let (id, label) = match button {
-                    RowButton::Done => ("row-done", t!("settings-row-button-done")),
-                    RowButton::Snooze => ("row-snooze", t!("settings-row-button-snooze")),
-                    RowButton::Remind => ("row-remind", t!("settings-row-button-remind")),
-                    RowButton::Read => ("row-read", t!("settings-row-button-read")),
-                    RowButton::Star => ("row-star", t!("settings-row-button-star")),
-                    RowButton::Trash => ("row-trash", t!("settings-row-button-trash")),
-                    RowButton::Spam => ("row-spam", t!("settings-row-button-spam")),
+                let setting = match button {
+                    RowButton::Done => setting!(Appearance, "row-done", "settings-row-button-done"),
+                    RowButton::Snooze => {
+                        setting!(Appearance, "row-snooze", "settings-row-button-snooze")
+                    }
+                    RowButton::Remind => {
+                        setting!(Appearance, "row-remind", "settings-row-button-remind")
+                    }
+                    RowButton::Read => setting!(Appearance, "row-read", "settings-row-button-read"),
+                    RowButton::Star => setting!(Appearance, "row-star", "settings-row-button-star"),
+                    RowButton::Trash => {
+                        setting!(Appearance, "row-trash", "settings-row-button-trash")
+                    }
+                    RowButton::Spam => setting!(Appearance, "row-spam", "settings-row-button-spam"),
                 };
                 let on = shown.contains(&button);
-                if on || !full {
-                    self.toggle(t, id, &label, "", on, cx, move |n| {
-                        n.settings.set_row_button(button, !on);
-                    })
-                } else {
-                    row(
-                        t,
-                        &label,
-                        "",
-                        switch(t, false).opacity(0.45).cursor_default(),
-                    )
-                }
+                self.setting_row(t, setting, |id| {
+                    if on || !full {
+                        self.toggle_control(t, id, on, cx, move |n| {
+                            n.settings.set_row_button(button, !on);
+                        })
+                    } else {
+                        self.disabled_toggle(t, id, false, cx)
+                    }
+                })
             })
             .collect()
     }
@@ -4797,9 +4888,12 @@ impl SettingsWindow {
         let secure_dns = self.owner.read(cx).settings.secure_dns;
         let rows = vec![self.toggle(
             t,
-            "secure-dns",
-            &t!("settings-encrypted-dns"),
-            &t!("settings-encrypted-dns-detail"),
+            setting!(
+                Privacy,
+                "secure-dns",
+                "settings-encrypted-dns",
+                "settings-encrypted-dns-detail"
+            ),
             secure_dns,
             cx,
             |n| n.settings.secure_dns = !n.settings.secure_dns,
@@ -4971,18 +5065,24 @@ impl SettingsWindow {
             mark_row,
             self.toggle(
                 t,
-                "space-next-unread",
-                &t!("settings-space-next-unread"),
-                &t!("settings-space-next-unread-detail"),
+                setting!(
+                    Reading,
+                    "space-next-unread",
+                    "settings-space-next-unread",
+                    "settings-space-next-unread-detail"
+                ),
                 space_next_unread,
                 cx,
                 |n| n.settings.space_next_unread = !n.settings.space_next_unread,
             ),
             self.toggle(
                 t,
-                "original",
-                &t!("settings-original"),
-                &t!("settings-original-detail"),
+                setting!(
+                    Reading,
+                    "original",
+                    "settings-original",
+                    "settings-original-detail"
+                ),
                 original,
                 cx,
                 |n| {
@@ -4992,9 +5092,12 @@ impl SettingsWindow {
             ),
             self.toggle(
                 t,
-                "images",
-                &t!("settings-images"),
-                &t!("settings-images-detail"),
+                setting!(
+                    Reading,
+                    "images",
+                    "settings-images",
+                    "settings-images-detail"
+                ),
                 images,
                 cx,
                 |n| {
@@ -5004,9 +5107,12 @@ impl SettingsWindow {
             ),
             self.toggle(
                 t,
-                "reader-images",
-                &t!("settings-reader-images"),
-                &t!("settings-reader-images-detail"),
+                setting!(
+                    Reading,
+                    "reader-images",
+                    "settings-reader-images",
+                    "settings-reader-images-detail"
+                ),
                 reader_images,
                 cx,
                 |n| {
@@ -5111,23 +5217,33 @@ impl SettingsWindow {
                 |n, i| n.settings.undo_send = [0, 6, 10, 20, 30][i],
             ),
         );
-        let quote_row = self.toggle(t, "quote", &t!("settings-quote"), "", quote, cx, |n| {
-            n.settings.quote_replies = !n.settings.quote_replies
-        });
+        let quote_row = self.toggle(
+            t,
+            setting!(Composing, "quote", "settings-quote"),
+            quote,
+            cx,
+            |n| n.settings.quote_replies = !n.settings.quote_replies,
+        );
         let done_row = self.toggle(
             t,
-            "done-after-answer",
-            &t!("settings-done-after-answer"),
-            &t!("settings-done-after-answer-detail"),
+            setting!(
+                Composing,
+                "done-after-answer",
+                "settings-done-after-answer",
+                "settings-done-after-answer-detail"
+            ),
             done,
             cx,
             |n| n.settings.done_after_answer = !n.settings.done_after_answer,
         );
         let remind_row = self.toggle(
             t,
-            "attachment-reminder",
-            &t!("settings-attachment-reminder"),
-            &t!("settings-attachment-reminder-detail"),
+            setting!(
+                Composing,
+                "attachment-reminder",
+                "settings-attachment-reminder",
+                "settings-attachment-reminder-detail"
+            ),
             remind,
             cx,
             |n| n.settings.attachment_reminder = !n.settings.attachment_reminder,
@@ -6617,7 +6733,15 @@ impl SettingsWindow {
         let editing = self.sig_editing(cx);
         self.sync_name(editing.as_ref(), cx);
         let n = self.owner.read(cx);
-        let several = n.signature_accounts().len() >= 2;
+        let sharing = setting!(
+            Composing,
+            "sig-shared",
+            "settings-signature-shared",
+            "settings-signature-shared-detail",
+            target_id = |_| "signatures".into(),
+            available = |n| n.signature_accounts().len() >= 2,
+        );
+        let several = sharing.is_available(n);
         let photo = n.photos.get(&account).cloned();
         let list: Vec<(String, String, bool)> = n
             .settings
@@ -6886,15 +7010,9 @@ impl SettingsWindow {
                 if several {
                     let (id, shared, from) =
                         (signature.id.clone(), signature.shared, account.clone());
-                    rows.push(self.toggle(
-                        t,
-                        "sig-shared",
-                        &t!("settings-signature-shared"),
-                        &t!("settings-signature-shared-detail"),
-                        shared,
-                        cx,
-                        move |n| n.settings.set_signature_shared(&id, !shared, &from),
-                    ));
+                    rows.push(self.toggle(t, sharing, shared, cx, move |n| {
+                        n.settings.set_signature_shared(&id, !shared, &from)
+                    }));
                 }
                 rows.push(self.signature_editor(t, signature, default_id.as_ref(), cx));
                 rows.extend(self.signature_picture_rows(t, signature, cx));
@@ -8210,74 +8328,72 @@ impl SettingsWindow {
         };
         // "Play a sound", and a button beside it that plays the sound now.
         let hover = t.hover;
-        let label = div()
+        let preview = div()
+            .id("preview-sound")
+            .stop(self.stops.get("preview-sound", cx), t)
             .flex()
             .items_center()
-            .gap(dp(6.))
-            .child(
+            .justify_center()
+            .size(dp(24.))
+            .rounded(dp(6.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .tooltip(tip(t.dark, t!("settings-sound-hear"), ""))
+            .child(icon("play", 12., t.text2))
+            .on_click(|_, _, _| crate::notify::preview_sound());
+        let control = |id| {
+            if on {
+                self.toggle_control(t, id, sound, cx, |n| {
+                    n.settings.notify_sound = !n.settings.notify_sound;
+                })
+            } else {
+                self.disabled_toggle(t, id, sound, cx)
+            }
+        };
+        let sound_row = self.setting_row_with(
+            t,
+            setting!(
+                Notifications,
+                "sound",
+                "settings-sound",
+                keywords = ["audio"]
+            ),
+            control,
+            |label| {
                 div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(t!("settings-sound")),
-            )
-            .child(
-                div()
-                    .id("preview-sound")
-                    .stop(self.stops.get("preview-sound", cx), t)
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .size(dp(24.))
-                    .rounded(dp(6.))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .tooltip(tip(t.dark, t!("settings-sound-hear"), ""))
-                    .child(icon("play", 12., t.text2))
-                    .on_click(|_, _, _| crate::notify::preview_sound()),
-            );
-        let sound_row = if on {
-            row_with(
-                t,
-                label.into_any_element(),
-                "",
-                switch(t, sound)
-                    .id("sound")
-                    .stop(self.stops.get("sound", cx).round(10.5), t)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.set(cx, |n| n.settings.notify_sound = !n.settings.notify_sound)
-                    })),
-            )
-        } else {
-            // A sound belongs to a notification: with none, the switch is there but inert
-            // (the preview still plays).
-            row_with(
-                t,
-                label.into_any_element(),
-                "",
-                switch(t, sound).opacity(0.45).cursor_default(),
-            )
-        };
-        // Like the sound, it belongs to a notification: inert while there are none.
-        let pictures_row = if on {
-            self.toggle(
-                t,
+                    .gap(dp(6.))
+                    .child(label)
+                    .child(preview)
+            },
+        );
+        let pictures_row = self.setting_row(
+            t,
+            setting!(
+                Notifications,
                 "notification-pictures",
-                &t!("settings-notification-pictures"),
-                "",
-                pictures,
-                cx,
-                |n| n.settings.notification_pictures = !n.settings.notification_pictures,
-            )
-        } else {
-            row(
-                t,
-                &t!("settings-notification-pictures"),
-                "",
-                switch(t, pictures).opacity(0.45).cursor_default(),
-            )
-        };
+                "settings-notification-pictures"
+            ),
+            |id| {
+                if on {
+                    self.toggle_control(t, id, pictures, cx, |n| {
+                        n.settings.notification_pictures = !n.settings.notification_pictures
+                    })
+                } else {
+                    self.disabled_toggle(t, id, pictures, cx)
+                }
+            },
+        );
         let badge_row = row(
             t,
-            &t!("settings-badge"),
+            &setting!(
+                Notifications,
+                "dock-badge",
+                "settings-badge",
+                keywords = ["dock", "unread"]
+            )
+            .label(),
             if crate::notify::badges_allowed() {
                 ""
             } else {
@@ -8340,30 +8456,31 @@ impl SettingsWindow {
         let buttons = NotificationAction::ALL
             .into_iter()
             .map(|action| {
-                let (id, label) = match action {
+                let setting = match action {
                     NotificationAction::Archive => {
-                        ("note-archive", t!("system-notification-archive"))
+                        setting!(Notifications, "note-archive", "system-notification-archive")
                     }
-                    NotificationAction::MarkRead => {
-                        ("note-mark-read", t!("system-notification-mark-read"))
+                    NotificationAction::MarkRead => setting!(
+                        Notifications,
+                        "note-mark-read",
+                        "system-notification-mark-read"
+                    ),
+                    NotificationAction::Trash => {
+                        setting!(Notifications, "note-trash", "system-notification-trash")
                     }
-                    NotificationAction::Trash => ("note-trash", t!("system-notification-trash")),
                 };
                 let picked = shown.contains(&action);
-                if on {
-                    self.toggle(t, id, &label, "", picked, cx, move |n| {
-                        n.settings.set_notification_action(action, !picked);
-                        crate::notify::set_actions(&n.settings.notification_actions);
-                        crate::notify::set_buttons();
-                    })
-                } else {
-                    row(
-                        t,
-                        &label,
-                        "",
-                        switch(t, picked).opacity(0.45).cursor_default(),
-                    )
-                }
+                self.setting_row(t, setting, |id| {
+                    if on {
+                        self.toggle_control(t, id, picked, cx, move |n| {
+                            n.settings.set_notification_action(action, !picked);
+                            crate::notify::set_actions(&n.settings.notification_actions);
+                            crate::notify::set_buttons();
+                        })
+                    } else {
+                        self.disabled_toggle(t, id, picked, cx)
+                    }
+                })
             })
             .collect();
         rows.extend([about_row, sound_row, pictures_row, badge_row, counts_row]);
@@ -8409,9 +8526,12 @@ impl SettingsWindow {
         let counting = self.owner.read(cx).settings.usage_counts;
         let usage_row = self.toggle(
             t,
-            "usage-counts",
-            &t!("settings-usage-counts"),
-            &t!("settings-usage-counts-detail"),
+            setting!(
+                Privacy,
+                "usage-counts",
+                "settings-usage-counts",
+                "settings-usage-counts-detail"
+            ),
             counting,
             cx,
             |n| n.settings.usage_counts = !n.settings.usage_counts,

@@ -187,4 +187,18 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn words_can_span_the_title_detail_section_and_keywords() {
+        let query = format!(
+            "  THRÉADS  {} {} {}",
+            t!("settings-conversations-detail"),
+            Tab::Appearance.label(),
+            t!("settings-conversations")
+        );
+        assert_eq!(search(&query)[0].id, "conversations");
+        assert_eq!(search("audio")[0].id, "sound");
+        assert!(search("   ").is_empty());
+        assert!(search("threads nowhere-xyz").is_empty());
+    }
 }

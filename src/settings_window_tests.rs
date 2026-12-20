@@ -84,6 +84,114 @@ fn sidebar_search_starts_focused_and_tab_reaches_the_sections() {
 }
 
 #[test]
+fn sidebar_search_reveals_the_selected_control_without_changing_it() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    let before = nimbra.read_with(cx, |n, _| n.settings.conversations);
+    scx.simulate_input("appearance");
+    settle(&mut scx, 2);
+    assert!(scx.debug_bounds("settings-result-conversations").is_some());
+    assert_eq!(section(settings, cx), Tab::General.label());
+    keys(settings, cx, "down");
+    assert_eq!(settings.read_with(cx, |s, _| s.search_at).unwrap(), 1);
+    keys(settings, cx, "up");
+    assert_eq!(settings.read_with(cx, |s, _| s.search_at).unwrap(), 0);
+    // Narrow the results to a control well below the top of the page.
+    scx.simulate_input(" threads");
+    keys(settings, cx, "enter");
+    release(settings, cx, "enter");
+    settle(&mut scx, 3);
+    assert_eq!(section(settings, cx), Tab::Appearance.label());
+    let row = scx.debug_bounds("conversations").unwrap();
+    settings
+        .update(cx, |s, window, cx| {
+            assert!(s.sidebar_search.read(cx).text().is_empty());
+            assert!(s.stops.handle("conversations", cx).is_focused(window));
+            let view = s.stops.scroll.bounds();
+            assert!(
+                row.top() >= view.top() && row.bottom() <= view.bottom(),
+                "{row:?} outside {view:?}"
+            );
+        })
+        .unwrap();
+    assert_eq!(
+        nimbra.read_with(cx, |n, _| n.settings.conversations),
+        before
+    );
+}
+
+#[test]
+fn sidebar_search_clicks_clear_and_reveal_disabled_sound() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    let sound = nimbra.update(cx, |n, _| {
+        n.settings.notifications = false;
+        n.settings.notify_sound
+    });
+    scx.simulate_input("zzzzzzz");
+    keys(settings, cx, "enter");
+    assert!(scx.debug_bounds("settings-search-empty").is_some());
+    keys(settings, cx, "escape");
+    assert_eq!(section(settings, cx), Tab::General.label());
+    assert!(scx.debug_bounds("settings-search-empty").is_none());
+    scx.simulate_input("threads");
+    let clear = scx.debug_bounds("settings-search-clear").unwrap();
+    scx.simulate_click(clear.center(), gpui::Modifiers::none());
+    scx.simulate_input("audio");
+    settle(&mut scx, 2);
+    let result = scx.debug_bounds("settings-result-sound").unwrap();
+    scx.simulate_click(result.center(), gpui::Modifiers::none());
+    settle(&mut scx, 2);
+    assert_eq!(section(settings, cx), Tab::Notifications.label());
+    settings
+        .update(cx, |s, window, cx| {
+            assert!(s.stops.handle("sound", cx).is_focused(window));
+        })
+        .unwrap();
+    nimbra.read_with(cx, |n, _| {
+        assert!(!n.settings.notifications);
+        assert_eq!(n.settings.notify_sound, sound);
+    });
+}
+
+#[test]
+fn sidebar_search_reveals_the_preview_parent_even_when_the_switch_is_hidden() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    for (density, own_line) in [
+        (Density::Compact, false),
+        (Density::Default, false),
+        (Density::Default, true),
+    ] {
+        nimbra.update(cx, |n, cx| {
+            n.look.density = density;
+            n.settings.subject_own_line = own_line;
+            cx.notify();
+        });
+        let field = scx.debug_bounds("settings-search").unwrap();
+        scx.simulate_click(field.center(), gpui::Modifiers::none());
+        scx.simulate_input("preview");
+        keys(settings, cx, "enter");
+        settle(&mut scx, 2);
+        settings
+            .update(cx, |s, window, cx| {
+                assert!(s.stops.handle(("density", 0usize), cx).is_focused(window));
+            })
+            .unwrap();
+        nimbra.read_with(cx, |n, _| {
+            assert_eq!(n.look.density, density);
+            assert_eq!(n.settings.subject_own_line, own_line);
+        });
+    }
+}
+
+#[test]
 fn sidebar_search_tracks_sender_name_and_signature_availability() {
     let mut app = gpui::TestAppContext::single();
     let (_one, ids, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
@@ -268,6 +376,48 @@ fn narrowing_settings_focuses_the_account_pages_back_link() {
 }
 
 #[test]
+fn narrowing_settings_with_focus_in_the_page_never_returns_to_hidden_search() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    scx.simulate_input("dark");
+    keys(settings, cx, "tab");
+    scx.simulate_resize(gpui::size(crate::ui::to_screen(480.), gpui::px(620.)));
+    settle(&mut scx, 2);
+    assert!(scx.debug_bounds("settings-search").is_none());
+    keys(settings, cx, "escape");
+    assert!(scx.debug_bounds("settings-search").is_some());
+    assert!(scx.debug_bounds("settings-result-dark-emails").is_none());
+}
+
+#[test]
+fn narrowing_settings_keeps_the_active_search_visible() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    keys(settings, cx, "tab");
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    let field = scx.debug_bounds("settings-search").unwrap();
+    // Click the padding beside the icon, outside the text itself.
+    scx.simulate_click(
+        gpui::point(field.left() + gpui::px(8.), field.center().y),
+        gpui::Modifiers::none(),
+    );
+    scx.simulate_input("da");
+    scx.simulate_resize(gpui::size(crate::ui::to_screen(480.), gpui::px(620.)));
+    settle(&mut scx, 2);
+    assert!(scx.debug_bounds("settings-search").is_some());
+    scx.simulate_input("rk");
+    keys(settings, cx, "enter");
+    settle(&mut scx, 2);
+    assert!(scx.debug_bounds("settings-search").is_none());
+    assert!(scx.debug_bounds("dark-emails").is_some());
+    keys(settings, cx, "escape");
+    assert!(scx.debug_bounds("settings-search").is_some());
+}
+
+#[test]
 fn every_section_opens_in_turn() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
@@ -293,6 +443,66 @@ fn every_section_opens_in_turn() {
     sorted_all.sort();
     assert_eq!(sorted_drawn, sorted_all);
     assert_eq!(Tab::ALL.iter().position(|t| *t == Tab::Spaces), Some(10));
+}
+
+#[test]
+fn registered_appearance_switches_keep_their_actions() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    keys(settings, cx, "cmd-3");
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    let (dark, conversations, preview) = nimbra.read_with(cx, |n, _| {
+        (
+            n.settings.dark_emails,
+            n.settings.conversations,
+            n.look.two_line_preview,
+        )
+    });
+    for (density, own_line, visible) in [
+        (Density::Compact, true, false),
+        (Density::Default, false, false),
+        (Density::Default, true, true),
+    ] {
+        nimbra.update(cx, |n, cx| {
+            n.look.density = density;
+            n.settings.subject_own_line = own_line;
+            cx.notify();
+        });
+        settle(&mut scx, 2);
+        assert_eq!(scx.debug_bounds("two-line-preview").is_some(), visible);
+    }
+    for id in ["dark-emails", "two-line-preview", "conversations"] {
+        assert!(scx.debug_bounds(id).is_some(), "{id}");
+        press(settings, cx, id, "space");
+    }
+    let stored = saved();
+    assert_eq!(stored.dark_emails, !dark);
+    assert_eq!(stored.conversations, !conversations);
+    assert_eq!(
+        nimbra.read_with(cx, |n, _| n.look.two_line_preview),
+        !preview
+    );
+}
+
+#[test]
+fn sound_row_stays_visible_but_inert_with_notifications_off() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    keys(settings, cx, "cmd-6");
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    let sound = nimbra.read_with(cx, |n, _| n.settings.notify_sound);
+    for enabled in [true, false] {
+        nimbra.update(cx, |n, cx| {
+            n.settings.notifications = enabled;
+            cx.notify();
+        });
+        settle(&mut scx, 2);
+        assert!(scx.debug_bounds("sound").is_some());
+        press(settings, cx, "sound", "space");
+        assert_eq!(nimbra.read_with(cx, |n, _| n.settings.notify_sound), !sound);
+    }
 }
 
 #[test]
