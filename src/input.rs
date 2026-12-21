@@ -169,6 +169,9 @@ pub struct TextInput {
     blur: Option<gpui::Subscription>,
     /// Shown but not usable (`set_disabled`): no cursor, no typing, no clicks.
     disabled: bool,
+    /// Sized by the text around it (`fit_text`): the line its parent's text has, and a
+    /// cursor the text's height, in place of the form fields' 24 pt line and full-line cursor.
+    fits_text: bool,
 }
 
 /// How long the cursor stays on and off as it blinks, and how long it holds still after
@@ -214,7 +217,15 @@ impl TextInput {
             tab_moves_focus: false,
             blur: None,
             disabled: false,
+            fits_text: false,
         }
+    }
+
+    /// Sized by the text around it, as a search field set in a row of text is (Settings'
+    /// sidebar search, the same height as the main window's): the line its parent's text
+    /// has, and a cursor the text's height in the middle of it, not the whole line.
+    pub fn fit_text(&mut self) {
+        self.fits_text = true;
     }
 
     /// Turns the field off (while what it asked for runs, say) or on again. Off, it shows
@@ -982,10 +993,20 @@ impl Element for TextElement {
             (
                 None,
                 Some(fill(
-                    Bounds::new(
-                        point(left + cursor_pos, bounds.top()),
-                        size(px(2.), bounds.bottom() - bounds.top()),
-                    ),
+                    {
+                        // A field that fits its text: a cursor the text's height, centred
+                        // on the line (`fit_text`); a form field's spans its line.
+                        let line_h = bounds.bottom() - bounds.top();
+                        let h = if input.fits_text {
+                            (font_size * 1.25).min(line_h)
+                        } else {
+                            line_h
+                        };
+                        Bounds::new(
+                            point(left + cursor_pos, bounds.top() + (line_h - h) / 2.),
+                            size(px(2.), h),
+                        )
+                    },
                     input.accent,
                 )),
             )
@@ -1078,10 +1099,10 @@ impl Render for TextInput {
                 .flex()
                 .track_focus(&self.focus_handle(cx))
                 .w_full()
-                .line_height(px(24.))
+                .when(!self.fits_text, |d| d.line_height(px(24.)))
                 .child(
                     div()
-                        .h(px(24.))
+                        .when(!self.fits_text, |d| d.h(px(24.)))
                         .w_full()
                         .child(TextElement { input: cx.entity() }),
                 )
@@ -1150,10 +1171,10 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::alt_tab))
             .w_full()
-            .line_height(px(24.))
+            .when(!self.fits_text, |d| d.line_height(px(24.)))
             .child(
                 div()
-                    .h(px(24.))
+                    .when(!self.fits_text, |d| d.h(px(24.)))
                     .w_full()
                     .child(TextElement { input: cx.entity() }),
             )

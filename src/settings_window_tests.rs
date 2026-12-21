@@ -197,6 +197,13 @@ fn down_in_the_empty_field_goes_to_the_first_section() {
     // The arrows go on through the sections from there.
     keys(settings, cx, "down");
     assert_eq!(section(settings, cx), Tab::Accounts.label());
+    // And ↑ from the first section goes back up to the field, the section left as it is.
+    keys(settings, cx, "up");
+    assert_eq!(section(settings, cx), Tab::General.label());
+    assert!(in_sections(settings, cx));
+    keys(settings, cx, "up");
+    assert!(in_search(settings, cx));
+    assert_eq!(section(settings, cx), Tab::General.label());
 }
 
 #[test]
@@ -2439,4 +2446,52 @@ fn notifications_lists_no_spaces_without_them() {
     settle(&mut scx, 2);
     assert!(scx.debug_bounds("mute-space-0").is_none());
     assert!(scx.debug_bounds("badge-space-0").is_none());
+}
+
+#[test]
+fn the_results_keep_their_gap_above_the_first_and_below_the_last_while_scrolling() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let settings = open_settings(&nimbra, cx);
+    let mut scx = VisualTestContext::from_window(settings.into(), &cx.cx);
+    // Short, so the results scroll.
+    scx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(420.)));
+    search_for(settings, cx, "a");
+    settle(&mut scx, 2);
+    let ids: Vec<&str> = settings
+        .read_with(cx, |s, cx| {
+            s.available_hits(cx).iter().map(|h| h.id).collect()
+        })
+        .unwrap();
+    assert!(ids.len() > 10, "enough results to scroll");
+    let bounds = |scx: &mut VisualTestContext, id: &str| {
+        // The selector a result is drawn with; a test may leak its few names.
+        let name: &'static str = Box::leak(format!("settings-result-{id}").into_boxed_str());
+        scx.debug_bounds(name).unwrap()
+    };
+    let list = scx.debug_bounds("settings-results").unwrap();
+    let (top, bottom) = (crate::ui::to_screen(5.), crate::ui::to_screen(12.));
+    let near = gpui::px(1.);
+    // Down to the last: its gap below is the list's padding, as at the end of the list.
+    for _ in 0..ids.len() {
+        keys(settings, cx, "down");
+        settle(&mut scx, 1);
+    }
+    let last = bounds(&mut scx, ids[ids.len() - 1]);
+    assert!(
+        (list.bottom() - last.bottom() - bottom).abs() <= near,
+        "below the last: {:?}",
+        list.bottom() - last.bottom()
+    );
+    // And back up to the first: the gap above it is as before any scrolling.
+    for _ in 1..ids.len() {
+        keys(settings, cx, "up");
+        settle(&mut scx, 1);
+    }
+    let first = bounds(&mut scx, ids[0]);
+    assert!(
+        (first.top() - list.top() - top).abs() <= near,
+        "above the first: {:?}",
+        first.top() - list.top()
+    );
 }

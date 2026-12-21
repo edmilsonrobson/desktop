@@ -315,7 +315,9 @@ fn layer(
             if !keyboard_focus() || !painted.is_focused(window) {
                 return;
             }
-            let gap = to_screen(2.);
+            // On the control's edge, no gap: the ring follows its shape exactly, as the
+            // search field's own focused edge does.
+            let gap = px(0.);
             let width = to_screen(2.);
             // The control's own corners, no rounder than half its height (a pill's).
             let half = bounds.size.height.min(bounds.size.width) / 2.;

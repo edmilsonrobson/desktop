@@ -314,6 +314,59 @@ pub fn meta(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
+/// A search field's frame, as the main window's sidebar and Settings both draw it: its
+/// height, padding, corners, fill and border. `focused` (you are in the field): its own
+/// edge violet and two points thick, inward, following its shape exactly (a ring around it
+/// would stand off its corners, and a shadow under it would show through its fill).
+/// Otherwise `on` (a search is on, you elsewhere): the same edge, mint. The field's icon,
+/// text and ✕ (`search_end`) go inside.
+pub fn search_frame(t: &Theme, on: bool, focused: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(dp(8.))
+        .pl(dp(10.))
+        .pr(dp(8.))
+        .rounded(dp(9.))
+        .bg(t.hover)
+        .border_1()
+        .map(|d| {
+            let edge = if focused {
+                t.violet
+            } else if on {
+                t.mint
+            } else {
+                return d.border_color(t.border);
+            };
+            d.border_color(edge).shadow(vec![BoxShadow {
+                inset: true,
+                // From the outer edge: 2 is the border's 1 and one more inside it.
+                ..shadow(edge, 0., 0., 2.)
+            }])
+        })
+        // One height, whatever is in it or around it: the field never moves as its ✕
+        // (`search_end`) or a key hint comes and goes, as typing starts, or in a column
+        // that is short of room.
+        .h(dp(36.))
+        .flex_none()
+}
+
+/// The ✕ at the end of a search field (`search_frame`) that ends its search: the same size
+/// in every search field.
+pub fn search_end(t: &Theme) -> Div {
+    let selected = t.selected;
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(dp(20.))
+        .rounded(dp(5.))
+        .cursor_pointer()
+        .hover(move |s| s.bg(selected))
+        .child(icon("x", 13., t.text3))
+}
+
 pub fn kbd(t: &Theme, key: &str) -> Div {
     div()
         .flex()

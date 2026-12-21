@@ -7,24 +7,24 @@
 //! place); Escape clears the query and gives the sections the keyboard again.
 use super::*;
 
+/// The results list's padding above its first result and below its last, kept as the list
+/// scrolls with the arrows (`reveal_hit`).
+const RESULTS_TOP: f32 = 5.;
+const RESULTS_BOTTOM: f32 = 12.;
+
 impl SettingsWindow {
-    pub(super) fn search_field(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
+    pub(super) fn search_field(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let focus = self.sidebar_search.read(cx).focus_handle(cx);
-        div()
+        let typed = !self.sidebar_search.read(cx).text().is_empty();
+        // As the main window's: violet while you are in it, mint while a search is on and
+        // you are elsewhere.
+        crate::ui::search_frame(t, typed, focus.is_focused(window))
             .debug_selector(|| "settings-search".into())
-            .flex()
             .flex_none()
-            .items_center()
             .mx(dp(12.))
             .mt(dp(3.))
-            .mb(dp(6.))
-            .h(dp(34.))
-            .px(dp(10.))
-            .gap(dp(8.))
-            .rounded(dp(9.))
-            .bg(t.hover)
-            .border_1()
-            .border_color(t.border)
+            // With the lists' 5 under it: the 9 between them, and room for a ring.
+            .mb(dp(4.))
             .text_color(t.text)
             .cursor(gpui::CursorStyle::IBeam)
             .relative()
@@ -35,24 +35,15 @@ impl SettingsWindow {
                     .min_w(dp(0.))
                     .child(self.sidebar_search.clone()),
             )
-            .when(!self.sidebar_search.read(cx).text().is_empty(), |d| {
+            .when(typed, |d| {
                 d.child(
-                    div()
+                    crate::ui::search_end(t)
                         .id("settings-search-clear")
                         .stop(self.stops.get("settings-search-clear", cx), t)
                         .role(gpui::Role::Button)
                         .aria_label(t!("search-clear"))
                         .debug_selector(|| "settings-search-clear".into())
-                        .size(dp(18.))
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(dp(5.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(t.selected))
                         .tooltip(tip(t.dark, t!("search-clear"), "Esc"))
-                        .child(icon("x", 12., t.text3))
                         // Return or Space on it, or a click: the field again, empty.
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.clear_search(cx);
@@ -60,10 +51,33 @@ impl SettingsWindow {
                         })),
                 )
             })
-            .child(settings_keys::ring(&focus, 9., t))
             .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                 window.focus(&focus, cx);
             })
+    }
+
+    /// Scrolls the results just enough to show result `ix` whole, keeping the list's own
+    /// padding (`RESULTS_TOP`, `RESULTS_BOTTOM`) between it and the list's edge: the gap
+    /// above the first result and below the last stays what it is before any scrolling,
+    /// however the arrows came to them. GPUI's `scroll_to_item` would put it flush.
+    fn reveal_hit(&self, ix: usize) {
+        let scroll = &self.search_scroll;
+        let Some(item) = scroll.bounds_for_item(ix) else {
+            // Not laid out yet (a list just shown): it starts at the top anyway.
+            scroll.scroll_to_item(ix);
+            return;
+        };
+        let view = scroll.bounds();
+        let (top, bottom) = (to_screen(RESULTS_TOP), to_screen(RESULTS_BOTTOM));
+        let mut offset = scroll.offset();
+        // `item` is where it lies unscrolled; on screen it is moved by `offset`.
+        if item.top() + offset.y < view.top() + top {
+            offset.y = view.top() + top - item.top();
+        } else if item.bottom() + offset.y > view.bottom() - bottom {
+            offset.y = view.bottom() - bottom - item.bottom();
+        }
+        offset.y = offset.y.min(px(0.));
+        scroll.set_offset(offset);
     }
 
     pub(super) fn refresh_search(&mut self, cx: &mut Context<Self>) {
@@ -169,13 +183,12 @@ impl SettingsWindow {
             InputEvent::Down => {
                 let next = at.map_or(0, |at| (at + 1).min(count - 1));
                 self.search_at = Some(next);
-                self.search_scroll.scroll_to_item(next);
+                self.reveal_hit(next);
             }
             // From the first result, back to the field.
             InputEvent::Up => {
                 self.search_at = at.and_then(|at| at.checked_sub(1));
-                self.search_scroll
-                    .scroll_to_item(self.search_at.unwrap_or(0));
+                self.reveal_hit(self.search_at.unwrap_or(0));
             }
             InputEvent::Enter => self.choose_result(hits[at.unwrap_or(0)], true, cx),
             _ => return,
@@ -218,6 +231,7 @@ impl SettingsWindow {
             .map(|at| at.min(hits.len().saturating_sub(1)));
         div()
             .id("settings-results")
+            .debug_selector(|| "settings-results".into())
             .role(gpui::Role::ListBox)
             .aria_label(t!("settings-search"))
             .flex()
@@ -227,8 +241,10 @@ impl SettingsWindow {
             .overflow_y_scroll()
             .track_scroll(&self.search_scroll)
             .px(dp(12.))
-            .pt(dp(3.))
-            .pb(dp(12.))
+            // Room above the first result for its focus ring (2 outside the row), which
+            // the scrolling list would otherwise cut off; kept while scrolling (`reveal_hit`).
+            .pt(dp(RESULTS_TOP))
+            .pb(dp(RESULTS_BOTTOM))
             .gap(dp(2.))
             .when(hits.is_empty(), |d| {
                 d.child(

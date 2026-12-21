@@ -1318,27 +1318,20 @@ impl Nimbra {
         cursor: Option<&SidebarRow>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div()
-            .flex()
-            .items_center()
-            .gap(dp(8.))
-            .pl(dp(10.))
-            .pr(dp(6.))
-            .py(dp(6.))
-            .rounded(dp(9.))
-            .bg(t.hover)
-            .border_1()
-            .border_color(t.border)
+        // As Settings' search: violet while the keyboard's cursor is on it (as on every other
+        // row: `cursor_on`), mint while a search is on and you are elsewhere. Neither while
+        // the finder is open over it: that shows where you are.
+        let shown = !self.finder_open;
+        let on = shown && self.mailbox.base() == View::Search;
+        let focused = shown && cursor == Some(&SidebarRow::Search);
+        crate::ui::search_frame(t, on, focused)
             .cursor_pointer()
             .id("jump")
             .debug_selector(|| "sidebar-search".into())
             .cursor(gpui::CursorStyle::IBeam)
             .on_click(cx.listener(|this, _, _, cx| this.focus_search(cx)))
-            .when(self.mailbox.base() == View::Search, |d| {
-                d.border_color(t.mint)
-            })
             .when(cursor == Some(&SidebarRow::Search), |d| {
-                d.border_color(t.mint).relative().child(reveal(
+                d.relative().child(reveal(
                     self.sidebar_scroll.clone(),
                     self.reveal_cursor.clone(),
                     SIDEBAR_CLEAR,
@@ -1369,19 +1362,9 @@ impl Nimbra {
                     .when(!key.is_empty(), |d| d.child(kbd(t, &key)))
                     .into_any_element()
             } else {
-                let hover = t.hover;
-                div()
+                crate::ui::search_end(t)
                     .id("search-clear")
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(dp(20.))
-                    .rounded(dp(5.))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
                     .tooltip(tip(t.dark, t!("sidebar-clear-search"), "Esc"))
-                    .child(icon("x", 13., t.text3))
                     .own_press()
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();

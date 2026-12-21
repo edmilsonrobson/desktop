@@ -612,6 +612,8 @@ impl SettingsWindow {
         let record_focus = cx.focus_handle();
         let dialog_focus = cx.focus_handle();
         let sidebar_search = field(cx, || t!("settings-search"));
+        // As tall as the main window's search, its cursor the text's height.
+        sidebar_search.update(cx, |input, _| input.fit_text());
         subscriptions.push(
             cx.subscribe(&sidebar_search, |this, _, event: &InputEvent, cx| {
                 this.search_event(event, cx);
@@ -1771,7 +1773,7 @@ impl Render for SettingsWindow {
                     .bg(t.sidebar)
                     .border_r_1()
                     .border_color(t.border)
-                    .child(self.search_field(&t.in_sidebar(), cx))
+                    .child(self.search_field(&t.in_sidebar(), window, cx))
                     .child(if self.sidebar_search.read(cx).text().trim().is_empty() {
                         div()
                             .id("settings-sections")
@@ -1781,7 +1783,9 @@ impl Render for SettingsWindow {
                             .min_h(dp(0.))
                             .overflow_y_scroll()
                             .px(dp(12.))
-                            .pt(dp(3.))
+                            // Room above General for its focus ring (2 outside the row),
+                            // which the scrolling list would otherwise cut off.
+                            .pt(dp(5.))
                             .pb(dp(12.))
                             .gap(dp(2.))
                             .children(Tab::DRAWN.iter().enumerate().map(|(i, item)| {
@@ -3122,6 +3126,12 @@ impl SettingsWindow {
     /// The next section (`by` 1) or the one before (-1), stopping at the ends.
     fn step_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let at = Tab::DRAWN.iter().position(|&t| t == self.tab).unwrap_or(0) as isize;
+        // ↑ on the first section, with the keyboard in the sections: back up to the search
+        // field above them, as ↓ from the field came down to it.
+        if by < 0 && at == 0 && self.sidebar_focus.is_focused(window) {
+            self.focus_search(window, cx);
+            return;
+        }
         let to = (at + by).clamp(0, Tab::DRAWN.len() as isize - 1) as usize;
         self.go_to_page(Tab::DRAWN[to], window, cx);
     }
