@@ -24,11 +24,15 @@ settings-tab-diagnostics = Diagnostika
 settings-cancel = Zrušit
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Bez názvu
 settings-address-name-placeholder = Jan Novák
 settings-alias-name-placeholder = Jméno
+settings-search = Hledat v nastavení
 settings-shortcuts-search = Hledat zkratky
+
+# Settings search results.
+settings-search-empty = Žádná nastavení nenalezena
 
 # Settings › Diagnostics
 

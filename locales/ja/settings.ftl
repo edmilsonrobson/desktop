@@ -20,11 +20,15 @@ settings-tab-diagnostics = 診断
 settings-cancel = キャンセル
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = 名称未設定
 settings-address-name-placeholder = 山田 太郎
 settings-alias-name-placeholder = 名前
+settings-search = 設定を検索
 settings-shortcuts-search = ショートカットを検索
+
+# Settings search results.
+settings-search-empty = 一致する設定はありません
 
 # Settings › Diagnostics
 

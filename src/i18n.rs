@@ -499,9 +499,12 @@ pub fn lookup(key: &str, args: Option<&FluentArgs>) -> SharedString {
     SharedString::from(key.to_string())
 }
 
-/// The message `key` in `language` itself, without falling back to another.
+/// The message `key` in `language` itself, without falling back to another; given `$os`,
+/// as `lookup` gives every message.
 pub fn lookup_in(language: Language, key: &str) -> Option<SharedString> {
-    format(language, key, None)
+    let mut given = FluentArgs::new();
+    given.set("os", FluentValue::from(os()));
+    format(language, key, Some(&given))
 }
 
 fn format(language: Language, key: &str, args: Option<&FluentArgs>) -> Option<SharedString> {

@@ -100,10 +100,16 @@ impl SettingsWindow {
                     }))
             },
         );
-        group(
+        self.setting_group(
             t,
-            Some(&t!("settings-swipe-actions")),
-            vec![right, left, left_full, mouse],
+            setting!(
+                General,
+                "swipe-actions",
+                "settings-swipe-actions",
+                keywords = ["gestures", "trackpad"]
+            ),
+            group(t, None, vec![right, left, left_full, mouse]),
+            cx,
         )
     }
 }

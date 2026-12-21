@@ -20,11 +20,15 @@ settings-tab-diagnostics = Διαγνωστικά
 settings-cancel = Ακύρωση
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Χωρίς τίτλο
 settings-address-name-placeholder = Γιάννης Παπαδόπουλος
 settings-alias-name-placeholder = Όνομα
+settings-search = Αναζήτηση ρυθμίσεων
 settings-shortcuts-search = Αναζήτηση συντομεύσεων
+
+# Settings search results.
+settings-search-empty = Καμία ρύθμιση δεν ταιριάζει
 
 # Settings › Diagnostics
 

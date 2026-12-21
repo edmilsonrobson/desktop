@@ -319,7 +319,7 @@ impl SettingsWindow {
             Assistants,
             "mcp-files",
             "settings-assistants-files",
-            keywords = ["attach", "folder", "attachments"],
+            keywords = ["attach", "drafts", "folder", "attachments"],
             target_id = |_| "mcp-on".into()
         )
         .label();

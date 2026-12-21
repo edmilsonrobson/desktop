@@ -20,11 +20,15 @@ settings-tab-diagnostics = Diagnostiikka
 settings-cancel = Peruuta
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Nimetön
 settings-address-name-placeholder = Matti Meikäläinen
 settings-alias-name-placeholder = Nimi
+settings-search = Hae asetuksia
 settings-shortcuts-search = Hae pikanäppäimiä
+
+# Settings search results.
+settings-search-empty = Ei vastaavia asetuksia
 
 # Settings › Diagnostics
 

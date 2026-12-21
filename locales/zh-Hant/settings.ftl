@@ -20,11 +20,15 @@ settings-tab-diagnostics = 診斷
 settings-cancel = 取消
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = 未命名
 settings-address-name-placeholder = 王小明
 settings-alias-name-placeholder = 名稱
+settings-search = 搜尋設定
 settings-shortcuts-search = 搜尋快速鍵
+
+# Settings search results.
+settings-search-empty = 沒有相符的設定
 
 # Settings › Diagnostics
 

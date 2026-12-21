@@ -20,11 +20,15 @@ settings-tab-diagnostics = Діагностика
 settings-cancel = Скасувати
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Без назви
 settings-address-name-placeholder = Тарас Шевченко
 settings-alias-name-placeholder = Ім’я
+settings-search = Пошук параметрів
 settings-shortcuts-search = Пошук скорочень
+
+# Settings search results.
+settings-search-empty = Немає відповідних параметрів
 
 # Settings › Diagnostics
 

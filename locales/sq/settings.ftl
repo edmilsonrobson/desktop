@@ -20,11 +20,15 @@ settings-tab-diagnostics = Diagnostikimi
 settings-cancel = Anulo
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Pa titull
 settings-address-name-placeholder = Arben Hoxha
 settings-alias-name-placeholder = Emri
+settings-search = Kërkoni preferencat
 settings-shortcuts-search = Kërkoni shkurtore
+
+# Settings search results.
+settings-search-empty = Asnjë preferencë që përputhet
 
 # Settings › Diagnostics
 

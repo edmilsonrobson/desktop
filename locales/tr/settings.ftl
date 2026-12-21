@@ -20,11 +20,15 @@ settings-tab-diagnostics = Tanılama
 settings-cancel = Vazgeç
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Adsız
 settings-address-name-placeholder = Ayşe Yılmaz
 settings-alias-name-placeholder = Ad
+settings-search = Ayarlarda ara
 settings-shortcuts-search = Kısayollarda ara
+
+# Settings search results.
+settings-search-empty = Eşleşen ayar yok
 
 # Settings › Diagnostics
 

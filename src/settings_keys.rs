@@ -2,7 +2,8 @@
 //! Shift-Tab go through every control in order, Return or Space presses the focused one
 //! (GPUI clicks a focused element on either), the arrows move through the sections, a
 //! segmented choice's options, a list and a row to reorder, and the page keys jump between
-//! sections (⌘1-9 and ⌘[ ⌘] on a Mac; Ctrl+1-9, Ctrl+Tab and Ctrl+Page Up/Down elsewhere).
+//! sections (⌘1-9 and ⌘[ ⌘] on a Mac; Ctrl+1-9, Ctrl+Tab and Ctrl+Page Up/Down elsewhere),
+//! and ⌘F (Ctrl+F elsewhere) goes to the search field above the sections.
 //!
 //! Each control is a stop: a focus handle kept per control (`Stops`), so the focus stays on
 //! it from one frame to the next and can be given back to it (after a dialog, say). The
@@ -48,6 +49,8 @@ actions!(
         ListDown,
         /// Return or Space in an open list: the item picked.
         ListChoose,
+        /// ⌘F or Ctrl+F anywhere in Settings: into the search field above the sections.
+        FocusSearch,
     ]
 );
 
@@ -79,6 +82,8 @@ pub(crate) fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("down", ListDown, list),
         KeyBinding::new("enter", ListChoose, list),
         KeyBinding::new("space", ListChoose, list),
+        // ⌘ on a Mac, Ctrl elsewhere.
+        crate::shortcuts::fixed("secondary-f", FocusSearch, settings),
     ];
     let (modifier, platform): (&str, &[(&str, bool)]) = if cfg!(target_os = "macos") {
         ("cmd", &[("cmd-]", true), ("cmd-[", false)])

@@ -20,11 +20,15 @@ settings-tab-diagnostics = Diagnose
 settings-cancel = Annuleer
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Naamloos
 settings-address-name-placeholder = Jan Jansen
 settings-alias-name-placeholder = Naam
+settings-search = Zoek instellingen
 settings-shortcuts-search = Zoek sneltoetsen
+
+# Settings search results.
+settings-search-empty = Geen overeenkomende instellingen
 
 # Settings › Diagnostics
 

@@ -106,11 +106,17 @@ Send later, writing help) answer to `↑` `↓`, `↵` or `Space`, and `esc`.
 
 ### Search in Settings
 
-When Settings opens, start typing to search or press `⇥` to reach the section list. From the list, `⇧⇥`
-returns to search. Use `↑` and `↓` to pick a result and `↵` to jump to it without changing the setting.
-Press `esc` to clear the search. For a setting that depends on another control, search can take you to its parent,
-such as **Density** for two-line previews. For account settings, use the highlighted pencil to open
-the account. You can also search for a keyboard shortcut by its action name.
+Settings opens on the section list, where `↑` and `↓` move through the sections and `↵` or `→` opens one.
+Press `⌘F` (`Ctrl+F` on Windows and Linux) anywhere in Settings to search, or `⇧⇥` from the section list.
+In the search field, `↓` goes to the first result, or to the first section when the field is empty. `↑` and
+`↓` move through the results, and `↑` from the first one goes back to the field. `↵` jumps to the result
+picked (the first one from the field) without changing the setting. `esc` clears the search and goes back
+to the section list.
+
+Search finds a setting by its name, its section, its explanation or a related word, in your language and in
+English. For a setting that depends on another control, search can take you to its parent, such as
+**Density** for two-line previews. For account settings, use the highlighted pencil to open the account.
+You can also search for a keyboard shortcut by its action name.
 
 ## Always the same
 

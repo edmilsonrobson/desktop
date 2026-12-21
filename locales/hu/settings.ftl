@@ -20,11 +20,15 @@ settings-tab-diagnostics = Diagnosztika
 settings-cancel = Mégsem
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Névtelen
 settings-address-name-placeholder = Kovács János
 settings-alias-name-placeholder = Név
+settings-search = Beállítások keresése
 settings-shortcuts-search = Billentyűparancsok keresése
+
+# Settings search results.
+settings-search-empty = Nincs egyező beállítás
 
 # Settings › Diagnostics
 

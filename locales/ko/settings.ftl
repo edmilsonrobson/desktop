@@ -20,11 +20,15 @@ settings-tab-diagnostics = 진단
 settings-cancel = 취소
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = 제목 없음
 settings-address-name-placeholder = 홍길동
 settings-alias-name-placeholder = 이름
+settings-search = 설정 검색
 settings-shortcuts-search = 단축키 검색
+
+# Settings search results.
+settings-search-empty = 일치하는 설정 없음
 
 # Settings › Diagnostics
 

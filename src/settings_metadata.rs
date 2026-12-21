@@ -5,14 +5,19 @@ use std::sync::LazyLock;
 
 use super::{Nimbra, Tab, keys_stop};
 use crate::app::labels::search_fold;
-use crate::i18n;
+use crate::i18n::{self, Language};
 use gpui::{ElementId, SharedString};
 
+/// One searchable setting: where it is, what it is called, and the control search goes to.
 pub(super) struct SettingMeta {
+    /// The control's focus stop, unless `target_id` names another.
     pub(super) id: &'static str,
     pub(super) tab: Tab,
+    /// The title's and the explanation's message keys, searched in the language shown and
+    /// in English.
     pub(super) label: &'static str,
     pub(super) detail: Option<&'static str>,
+    /// English synonyms, matched in every language (English is always searched too).
     pub(super) keywords: &'static [&'static str],
     pub(super) target_id: Option<fn(&Nimbra) -> ElementId>,
     pub(super) available: Option<fn(&Nimbra) -> bool>,
@@ -80,8 +85,13 @@ pub(super) fn all() -> impl Iterator<Item = &'static SettingMeta> {
         .chain(SHORTCUTS.iter())
 }
 
-/// The row and search share one definition. `target_id` can point to a parent
-/// control that stays visible. `available` excludes unsupported settings.
+/// The row and search share one definition: `setting!(Section, "control-id",
+/// "title-key", "detail-key", keywords = ["english", "synonyms"], target_id = …,
+/// available = …)`, everything after the title optional. The title and the explanation
+/// are found in the language shown and in English; the keywords are English synonyms,
+/// matched in every language, so no translation needs keywords of its own. `target_id`
+/// can point to a parent control that stays visible. `available` excludes unsupported
+/// settings.
 macro_rules! setting {
     (@optional) => { None };
     (@optional $value:expr) => { Some($value) };
@@ -105,38 +115,65 @@ macro_rules! setting {
 }
 pub(super) use setting;
 
-/// All words must match, in any order. Prefer the title, breaking ties by
-/// sidebar order and id because inventory has no defined order.
+/// How well `setting` matches the folded `query` in `language`, best first: its title
+/// exactly (0), the title's start (1), every word in the title (2), or every word in the
+/// title, section, explanation or keywords (3). `None` when a word matches nothing, or
+/// when the language has no title for it (English, searched too, has one).
+fn rank_in(setting: &SettingMeta, language: Language, query: &str) -> Option<u8> {
+    let text = |key: &str| i18n::lookup_in(language, key).unwrap_or_default();
+    let title = search_fold(&i18n::lookup_in(language, setting.label)?);
+    if title == query {
+        return Some(0);
+    }
+    if title.starts_with(query) {
+        return Some(1);
+    }
+    if query.split_whitespace().all(|word| title.contains(word)) {
+        return Some(2);
+    }
+    let other = search_fold(&format!(
+        "{} {} {}",
+        text(setting.tab.key()),
+        setting.detail.map(text).unwrap_or_default(),
+        setting.keywords.join(" ")
+    ));
+    query
+        .split_whitespace()
+        .all(|word| title.contains(word) || other.contains(word))
+        .then_some(3)
+}
+
+/// All words must match, in any order, in the language shown or in English, so an English
+/// name finds a setting in every language. The keywords are English synonyms, matched in
+/// both. Prefer the title, then a match in the language shown over one only in English,
+/// breaking ties by sidebar order and id because inventory has no defined order.
 pub(super) fn search(query: &str) -> Vec<&'static SettingMeta> {
+    search_in(query, i18n::language())
+}
+
+/// `search` with `shown` as the language shown.
+fn search_in(query: &str, shown: Language) -> Vec<&'static SettingMeta> {
     let query = search_fold(query);
     if query.is_empty() {
         return Vec::new();
     }
+    // In English, English once.
+    let languages: &[Language] = if shown == Language::English {
+        &[Language::English]
+    } else {
+        &[shown, Language::English]
+    };
     let mut hits = Vec::new();
     for setting in all() {
-        let title = search_fold(&setting.label());
-        let rank = if title == query {
-            0
-        } else if title.starts_with(&query) {
-            1
-        } else if query.split_whitespace().all(|word| title.contains(word)) {
-            2
-        } else {
-            let other = search_fold(&format!(
-                "{} {} {}",
-                setting.tab.label(),
-                setting.detail(),
-                setting.keywords.join(" ")
-            ));
-            if !query
-                .split_whitespace()
-                .all(|word| title.contains(word) || other.contains(word))
-            {
-                continue;
-            }
-            3
-        };
-        hits.push((rank, setting));
+        // Each setting once, at its best: the language shown wins a tie.
+        let best = languages
+            .iter()
+            .enumerate()
+            .filter_map(|(order, &language)| Some((rank_in(setting, language, &query)?, order)))
+            .min();
+        if let Some(rank) = best {
+            hits.push((rank, setting));
+        }
     }
     hits.sort_by_key(|&(rank, setting)| {
         (
@@ -200,5 +237,54 @@ mod tests {
         assert_eq!(search("audio")[0].id, "sound");
         assert!(search("   ").is_empty());
         assert!(search("threads nowhere-xyz").is_empty());
+    }
+
+    fn found(query: &str, shown: Language) -> Vec<&'static str> {
+        search_in(query, shown).iter().map(|hit| hit.id).collect()
+    }
+
+    #[test]
+    fn a_setting_is_found_in_the_language_shown_and_in_english() {
+        let title = |language| i18n::lookup_in(language, "settings-conversations").unwrap();
+        for language in [Language::German, Language::Russian, Language::Japanese] {
+            assert_ne!(title(language), title(Language::English));
+            for query in [
+                title(language).to_string(),
+                // Capitals fold too, in every script.
+                title(language).to_uppercase(),
+                title(Language::English).to_string(),
+                // An English keyword, in every language.
+                "threads".to_string(),
+            ] {
+                let hits = found(&query, language);
+                assert!(hits.contains(&"conversations"), "{query} in {language:?}");
+                // Once, though both languages match.
+                assert_eq!(hits.iter().filter(|&&id| id == "conversations").count(), 1);
+            }
+            assert!(found("nowhere-xyz", language).is_empty());
+        }
+        // Without its accents: "Aparência" by "aparencia".
+        let section = i18n::lookup_in(Language::PortugueseBrazil, "settings-tab-appearance")
+            .unwrap()
+            .to_string();
+        assert!(section.contains('ê'));
+        let plain = search_fold(&section);
+        assert!(
+            found(&format!("{plain} conversas"), Language::PortugueseBrazil)
+                .contains(&"conversations")
+        );
+        // A German word finds nothing in English, which searches English alone.
+        assert!(!found(&title(Language::German), Language::English).contains(&"conversations"));
+    }
+
+    #[test]
+    fn a_title_in_the_language_shown_comes_before_the_same_match_in_english() {
+        let at = |hits: &[&str], id: &str| hits.iter().position(|&hit| hit == id).unwrap();
+        // "send" starts the German "Senden widerrufen" (Undo send) and the English "Send
+        // new messages from": in German, the German title first; in English, the English.
+        let german = found("send", Language::German);
+        assert!(at(&german, "undo") < at(&german, "send-from-account"));
+        let english = found("send", Language::English);
+        assert!(at(&english, "send-from-account") < at(&english, "undo"));
     }
 }

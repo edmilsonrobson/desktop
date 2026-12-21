@@ -20,11 +20,15 @@ settings-tab-diagnostics = Diagnosticare
 settings-cancel = Anulează
 
 # Placeholders of Settings' fields: a new signature's name, the name mail goes out with
-# (a sample person's name), an added address's name, and the shortcuts' search.
+# (a sample person's name), an added address's name, and the search fields.
 settings-signature-name-placeholder = Fără titlu
 settings-address-name-placeholder = Ion Popescu
 settings-alias-name-placeholder = Nume
+settings-search = Caută setări
 settings-shortcuts-search = Caută scurtături
+
+# Settings search results.
+settings-search-empty = Nicio setare găsită
 
 # Settings › Diagnostics
 
