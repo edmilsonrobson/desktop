@@ -14,7 +14,7 @@ license = "GPL-3.0-or-later"
 # The mail engine, shared with the iOS app (github.com/nimbra-mail/core), pinned to a
 # release tag. To build against a local checkout in ../core instead, run
 # `scripts/local-core.sh on` (a gitignored Cargo patch; see docs/development.md).
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.106" }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.107" }
 anyhow = "1.0.105"
 base64 = "0.23"
 # With month and day names in each language Nimbra speaks, for dates off macOS (`when.rs`).
@@ -73,7 +73,7 @@ rmcp = { version = "~3.15", default-features = false, features = ["client", "ser
 # Reads the translations' syntax, to check every language's messages against English's.
 fluent-syntax = "0.12"
 # The same engine with its test helpers (temporary stores), for the app's own tests.
-nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.106", features = ["test-support"] }
+nimbra-core = { git = "https://github.com/nimbra-mail/core", tag = "v0.1.107", features = ["test-support"] }
 # GPUI's test app and windows (`TestAppContext`), to drive the app's views in tests.
 gpui = { version = "0.3.0", default-features = false, features = ["test-support"] }
 
@@ -100,8 +100,9 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 # `hold_main_thread_tasks` (Nimbra's patch, patches/gpui.patch), for the editor's WebView2.
 gpui_platform_windows = "0.3.0"
 webview2-com = "0.39"
-# Checks that an update is Nimbra's (src/update_windows.rs): verifying only.
-ed25519-dalek = { version = "3", default-features = false }
+# Checks that an update is Nimbra's (src/update_windows.rs): Ed25519 from the aws-lc that
+# rustls (in nimbra-core) already builds.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",
   "Foundation",
@@ -146,8 +147,9 @@ ashpd = { version = "0.14", default-features = false, features = [
 # The printed pages' pictures, compressed in the PDF (`src/print_linux/pdf.rs`); already
 # built for the image crates.
 flate2 = "1"
-# Checks that the tarball's update is Nimbra's (src/update_linux.rs): verifying only.
-ed25519-dalek = { version = "3", default-features = false }
+# Checks that the tarball's update is Nimbra's (src/update_linux.rs): Ed25519 from the
+# aws-lc that rustls (in nimbra-core) already builds.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 gio = "0.22"
 glib = "0.22"
 libc = "0.2"
@@ -155,8 +157,8 @@ x11rb = "0.13"
 zbus = "6"
 
 # The Windows exe's icon and version details (build.rs), compiled with the Windows SDK's
-# resource compiler. Only used when building on Windows.
-[build-dependencies]
+# resource compiler. Only built when building on Windows.
+[target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
 [features]
@@ -169,6 +171,14 @@ wry = "0.58"
 # and quicker links. The release build is not affected.
 [profile.dev]
 debug = "line-tables-only"
+
+# A smaller app: the binary without its symbol table, optimised as one unit across crates.
+# 76 MB to 50 MB on an M-series Mac; a clean release build takes about 8 minutes instead
+# of 3.5. A crash report then names addresses, not Nimbra's functions (no dSYM is kept).
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
 
 # GPUI 0.3.0 with Nimbra's patch (patches/gpui.patch says what it changes and why): the
 # crates it changes come from third_party/gpui, which is not in the repo:
@@ -185,4 +195,4 @@ gpui_renderer_d3d11 = { path = "third_party/gpui/gpui_renderer_d3d11" }
 # attribute (RFC 8970) read and NAMESPACE (RFC 2342) parsed, from nimbra-core (its
 # vendor/imap-proto/NIMBRA.md). Keep its rev on nimbra-core's tag's commit. Drop it once the
 # imap crate uses an imap-proto that does all three.
-imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "6c22002287cc299e2efd58c959d74f34384088f3" }
+imap-proto = { git = "https://github.com/nimbra-mail/core", rev = "e517bd64be31576c63bcad0fec3ee282a3467d61" }

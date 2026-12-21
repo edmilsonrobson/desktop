@@ -435,6 +435,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = 收到新邮件时通知我
 settings-mute-new-mail = 静音新邮件通知
+settings-mute-spaces = 静音空间
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = 已在{ -notification-settings }中为 Nimbra 关闭。
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -477,6 +478,7 @@ settings-notification-pictures = 显示发件人头像
 settings-notification-buttons = 通知按钮
 settings-badge = App 图标标记
 settings-badge-counts = 标记计数
+settings-badge-spaces = 计入标记的空间
 
 # Settings › Privacy & Security
 
@@ -609,6 +611,25 @@ settings-account-nickname = 名称
 settings-account-nickname-detail = 在侧边栏中代替地址显示。不会被发送。
 settings-account-color = 颜色
 settings-account-color-detail = 显示此账户时，用此颜色标示侧边栏中的选中项。
+settings-account-avatar-color = 头像颜色
+settings-account-avatar-color-detail = 没有照片时显示在你的姓名首字母后面，你的邮件中也是如此。
+settings-mailbox-behaviors = 邮箱行为
+settings-mailbox-behavior = 邮箱行为
+settings-mailbox-archive = 归档
+settings-mailbox-trash = 废纸篓
+settings-mailbox-spam = 垃圾邮件
+settings-mailbox-sent = 已发送
+settings-mailbox-drafts = 草稿
+settings-mailbox-server = 服务器默认
+settings-mailbox-default = { $name }（默认）
+settings-mailbox-all-mail = 所有邮件
+settings-mailbox-gmail-detail = 归档时还可以添加标签。Gmail 保留自己的废纸篓、垃圾邮件、已发送和草稿。
+settings-mailbox-missing = 所选文件夹已不在服务器上，因此使用默认文件夹。
+settings-mailbox-emptied = 清空会永久删除此文件夹中的所有邮件。
+settings-mailbox-trash-title = 要将“{ $folder }”用作废纸篓吗？
+settings-mailbox-spam-title = 要将“{ $folder }”用作垃圾邮件吗？
+settings-mailbox-use-trash = 用作废纸篓
+settings-mailbox-use-spam = 用作垃圾邮件
 # The group title above signing in again.
 settings-account-sign-in = 登录
 settings-account-change-servers = 更改服务器

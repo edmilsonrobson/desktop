@@ -688,6 +688,8 @@ pub enum Tone {
     Sky,
     #[default]
     Graphite,
+    /// A colour picked for someone (`Settings::avatar_colors`), as `0xRRGGBB`.
+    Picked(u32),
 }
 
 impl Tone {
@@ -705,8 +707,27 @@ impl Tone {
             Tone::Mint => (0x8bf0c7, 0x16a979),
             Tone::Sky => (0x9dd8ff, 0x2f7fe0),
             Tone::Graphite => (0x6d6c78, 0x2a2a33),
+            // As the others run: a pale tint at the top left, and at the bottom right the
+            // colour deeper and as vivid (black mixed in would grey it), so the initials
+            // read on a light colour too.
+            Tone::Picked(rgb) => (mix(rgb, 0xffffff, 0.4), deeper(rgb)),
         }
     }
+}
+
+/// `rgb` (`0xRRGGBB`) darker by a tenth of its lightness range and fully saturated toward its
+/// own hue, as the built-in tones' second stops are.
+fn deeper(rgb: u32) -> u32 {
+    let color = c(rgb, 1.);
+    let deep = gpui::hsla(
+        color.h,
+        (color.s + 0.2).min(1.),
+        (color.l - 0.1).max(0.),
+        1.,
+    );
+    let rgba = deep.to_rgb();
+    let channel = |v: f32| (v.clamp(0., 1.) * 255.).round() as u32;
+    channel(rgba.r) << 16 | channel(rgba.g) << 8 | channel(rgba.b)
 }
 
 /// How much of a control shows while it can do nothing.

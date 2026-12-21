@@ -803,12 +803,23 @@ impl Nimbra {
             }
             cx.notify();
         }
-        // Nothing can happen while inactive except becoming active: look less often.
-        Some(if window.is_window_active() {
-            Duration::from_secs_f32(self.peek.next_look(pointer) / 1000.)
-        } else {
-            Duration::from_millis(250)
-        })
+        if window.is_window_active() {
+            return Some(Duration::from_secs_f32(
+                self.peek.next_look(pointer) / 1000.,
+            ));
+        }
+        // Inactive, nothing can happen but becoming active, which draws the window again and
+        // so starts the looks again (`watch_edge`, from `render_main`): none until then. On
+        // Linux the pointer resting over the window is followed until it leaves, so that a
+        // desktop giving the focus as it comes back counts it from outside (`Peek::outside`,
+        // marked above) and one where it never left does not.
+        let over = cfg!(target_os = "linux") && window.is_window_hovered();
+        if self.peek.away() && !over {
+            self.watching_edge = false;
+            return None;
+        }
+        // Still out (a menu took the focus), or over the window on Linux: less often.
+        Some(Duration::from_millis(250))
     }
 
     /// Sidebar toggle, back and forward, sitting beside the traffic lights on a Mac and at
@@ -2342,13 +2353,18 @@ impl Nimbra {
         .filter(|_| self.first_sync.is_none())
         .map(|(bar, only, done, conversations)| {
             let hover = t.hover;
+            // Why it waits, and when it goes on, under the bar.
+            let paused = self.fills_paused().filter(|_| !done);
             let note = div()
                 .id("downloading-mail")
                 .flex()
                 .flex_col()
                 .justify_center()
                 .gap(dp(5.))
-                .h(dp(DOWNLOADING_H))
+                .map(|d| match paused {
+                    Some(_) => d.py(dp(8.)),
+                    None => d.h(dp(DOWNLOADING_H)),
+                })
                 .px(dp(10.))
                 .rounded(dp(10.))
                 .cursor_pointer()
@@ -2365,42 +2381,53 @@ impl Nimbra {
                         .items_center()
                         .justify_between()
                         .gap(dp(8.))
-                        .child(div().flex_1().min_w(dp(0.)).child(one_line(meta(
-                            if done {
-                                t!("sidebar-downloaded")
-                            } else {
-                                t!("sidebar-downloading")
-                            },
-                            t.text2,
-                        ))))
-                        .child(if done {
-                            icon("circle-check", 13., t.violet).into_any_element()
-                        } else {
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(dp(0.))
+                                .flex()
+                                .items_center()
+                                .gap(dp(6.))
+                                .child(download_icon(t, done, paused.is_some(), 13.))
+                                .child(one_line(meta(
+                                    if done {
+                                        t!("sidebar-downloaded")
+                                    } else if bar.is_none() {
+                                        // Its conversations still being listed: no total yet.
+                                        t!("sidebar-counting")
+                                    } else {
+                                        t!("sidebar-downloading")
+                                    },
+                                    t.text2,
+                                ))),
+                        )
+                        .when(!done, |d| {
                             // How far, once there is a total; before, while the
                             // conversations are still being listed (which can take long
-                            // under a rate limit), how many are kept so far, so it moves.
+                            // under a rate limit), how many are kept so far, so it moves: the
+                            // number alone, which fits beside the title.
                             let said = match bar {
-                                Some((_, to)) => Some(t!(
-                                    "sidebar-downloading-percent",
-                                    percent = (to * 100.) as u32
-                                )),
-                                None if conversations > 0 => Some(t!(
-                                    "sidebar-downloading-count",
-                                    n = conversations,
-                                    count = crate::i18n::number(conversations)
-                                )),
+                                Some((_, to)) => Some(
+                                    t!("sidebar-downloading-percent", percent = (to * 100.) as u32)
+                                        .to_string(),
+                                ),
+                                None if conversations > 0 => {
+                                    Some(crate::i18n::number(conversations).to_string())
+                                }
                                 None => None,
                             };
-                            div()
-                                .flex_none()
-                                .children(said.map(|said| one_line(meta(said, t.text3))))
-                                .into_any_element()
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .children(said.map(|said| one_line(meta(said, t.text3)))),
+                            )
                         }),
                 )
                 .child(match bar {
                     Some(bar) => crate::ui::progress_bar(t, "downloading-bar", bar, 3.),
                     None => div().w_full().h(dp(3.)).rounded_full().bg(t.hover),
-                });
+                })
+                .children(paused.map(|paused| meta(paused, t.text3)));
             let shown = div().pb(dp(6.)).child(note).into_any_element();
             match self.downloaded {
                 Some(true) if done => {
@@ -2979,6 +3006,22 @@ pub(super) fn fold_chevron(
 
 /// The download note's height above the footer (`downloading`).
 const DOWNLOADING_H: f32 = 40.;
+
+/// The download's icon, in the sidebar and in Settings: turning while it downloads, paused
+/// while it waits (`fills_paused`), a check once done.
+pub(super) fn download_icon(t: &Theme, done: bool, paused: bool, size: f32) -> AnyElement {
+    if done {
+        icon("circle-check", size, t.violet).into_any_element()
+    } else if paused {
+        icon("circle-pause", size, t.text3).into_any_element()
+    } else {
+        crate::ui::spinning(
+            icon("loader-circle", size, t.violet),
+            Duration::from_millis(900),
+        )
+        .into_any_element()
+    }
+}
 
 /// How far in a nested label's row starts, for each label it is under.
 pub(super) const LABEL_INDENT: f32 = 16.;

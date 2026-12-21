@@ -104,6 +104,7 @@ actions-menu-original = Original visning
 actions-menu-forward-attachment = Videresend som bilag
 actions-menu-print-conversation = Udskriv samtale
 actions-menu-print = Udskriv
+actions-menu-avatar-color = Avatarfarve
 actions-menu-block-name = Bloker { $name }
 actions-menu-unblock-name = Fjern blokering af { $name }
 actions-menu-delete-message = Slet denne besked

@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Varsle meg om ny e-post
 settings-mute-new-mail = Slå av varsler om ny e-post
+settings-mute-spaces = Demp områder
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Slått av for Nimbra i { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Vis avsenderbilder
 settings-notification-buttons = Knapper i varsler
 settings-badge = Merke på appsymbolet
 settings-badge-counts = Tall i merket
+settings-badge-spaces = Områder i merket
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Navn
 settings-account-nickname-detail = Vises i sidepanelet i stedet for adressen. Sendes aldri.
 settings-account-color = Farge
 settings-account-color-detail = Farger det valgte i sidepanelet mens denne kontoen vises.
+settings-account-avatar-color = Avatarfarge
+settings-account-avatar-color-detail = Bak initialene dine overalt der det ikke er bilde, også på e-posten din.
+settings-mailbox-behaviors = Postkasseatferd
+settings-mailbox-behavior = Postkasseatferd
+settings-mailbox-archive = Arkiv
+settings-mailbox-trash = Papirkurv
+settings-mailbox-spam = Søppelpost
+settings-mailbox-sent = Sendt
+settings-mailbox-drafts = Utkast
+settings-mailbox-server = Serverens standard
+settings-mailbox-default = { $name } (standard)
+settings-mailbox-all-mail = All e-post
+settings-mailbox-gmail-detail = Arkivering kan også legge til en etikett. Gmail beholder sin egen Papirkurv, Søppelpost, Sendt og Utkast.
+settings-mailbox-missing = Den valgte mappen finnes ikke lenger på serveren, så standarden brukes.
+settings-mailbox-emptied = Tømming sletter alt i denne mappen for godt.
+settings-mailbox-trash-title = Vil du bruke «{ $folder }» som Papirkurv?
+settings-mailbox-spam-title = Vil du bruke «{ $folder }» som Søppelpost?
+settings-mailbox-use-trash = Bruk som Papirkurv
+settings-mailbox-use-spam = Bruk som Søppelpost
 # The group title above signing in again.
 settings-account-sign-in = Pålogging
 settings-account-change-servers = Endre tjenere

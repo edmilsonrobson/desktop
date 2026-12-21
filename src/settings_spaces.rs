@@ -281,7 +281,9 @@ fn account_face(
             .child(div().w(dp(8.)))
             .child(match &photo {
                 Some(photo) => me_avatar(Some(photo), &initial, 24.),
-                None => avatar(crate::data::tone_for(&email), &initial, 24.).into_any_element(),
+                None => {
+                    avatar(crate::data::tone_of(&email, &email), &initial, 24.).into_any_element()
+                }
             })
             .child(
                 div()
@@ -492,6 +494,9 @@ impl SettingsWindow {
         let mut detail = t!("settings-spaces-count", n = accounts.len()).to_string();
         if muted {
             detail = format!("{detail} · {}", t!("settings-spaces-muted"));
+        } else if n.settings.unbadged_spaces.contains(&space.id) {
+            // Muted says it already: a muted Space is off the badge too.
+            detail = format!("{detail} · {}", t!("settings-spaces-off-badge"));
         }
         let header_look = {
             let (space, detail, dark) = (space.clone(), detail.clone(), t.dark);

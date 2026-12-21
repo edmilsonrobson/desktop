@@ -59,6 +59,8 @@ spaces-menu-icon = Іконка
 spaces-menu-color = Колір
 spaces-menu-mute = Вимкнути сповіщення
 spaces-menu-unmute = Увімкнути сповіщення
+spaces-menu-badge-hide = Сховати зі значка
+spaces-menu-badge-show = Показувати на значку
 spaces-menu-delete = Видалити простір…
 
 ## Names for screen readers
@@ -154,6 +156,7 @@ settings-spaces-count =
        *[other] { $n } облікового запису
     }
 settings-spaces-muted = Без звуку
+settings-spaces-off-badge = Не на значку
 settings-spaces-empty = Перетягніть облікові записи сюди.
 
 ## An account's page in Settings › Accounts

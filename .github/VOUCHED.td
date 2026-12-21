@@ -10,10 +10,12 @@
 # (.github/workflows/vouch-manage.yml), which sorts the list alphabetically.
 alkank
 chrisonline
+edmilsonrobson
 huwan
 kwinchester531
 kzssc
 luangjokaj
+mdrueke
 nils-fl
 overvault-64
 phamleduy04

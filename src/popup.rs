@@ -753,6 +753,11 @@ pub fn display_at(at: (f64, f64), cx: &gpui::App) -> Option<gpui::DisplayId> {
         .find(|id| u64::from(*id) == u64::from(number))
 }
 
+/// Whether `window` is one of the app's pop-ups (`open`), not a window of its own.
+pub fn is_popup(window: gpui::AnyWindowHandle) -> bool {
+    POPUPS.with_borrow(|popups| popups.contains(&window))
+}
+
 /// Opens a pop-up: a borderless, transparent window at `bounds` (on `display_id`, so it is
 /// drawn at that display's scale) that is never moved by hand, resized or minimized, with
 /// no AppKit shadow (each draws its own). Every pop-up opens through here.
@@ -792,6 +797,11 @@ pub fn open<V: 'static + gpui::Render>(
             ..Default::default()
         },
         |window, cx| {
+            // Known as a pop-up from its first frame, drawn before `open_window_sync` returns.
+            POPUPS.with_borrow_mut(|popups| {
+                popups.retain(|open| cx.windows().contains(open));
+                popups.push(window.window_handle());
+            });
             crate::blur::no_window_shadow(window);
             platform::stay_on_its_desktop(window);
             platform::belong(window, opener);
@@ -822,6 +832,9 @@ pub fn anchored_popup(window: gpui::AnyWindowHandle) -> bool {
 }
 
 thread_local! {
+    /// Every pop-up opened (`open`), the closed ones dropped as the next opens.
+    static POPUPS: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// The pop-ups opened attached to a window (Wayland), the closed ones dropped as the
     /// next opens.
     static ANCHORED: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> =

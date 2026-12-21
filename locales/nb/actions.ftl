@@ -104,6 +104,7 @@ actions-menu-original = Originalvisning
 actions-menu-forward-attachment = Videresend som vedlegg
 actions-menu-print-conversation = Skriv ut samtalen
 actions-menu-print = Skriv ut
+actions-menu-avatar-color = Avatarfarge
 actions-menu-block-name = Blokker { $name }
 actions-menu-unblock-name = Opphev blokkering av { $name }
 actions-menu-delete-message = Slett denne meldingen

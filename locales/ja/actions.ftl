@@ -103,6 +103,7 @@ actions-menu-original = オリジナル表示
 actions-menu-forward-attachment = 添付ファイルとして転送
 actions-menu-print-conversation = 会話をプリント
 actions-menu-print = プリント
+actions-menu-avatar-color = アバターの色
 actions-menu-block-name = { $name }をブロック
 actions-menu-unblock-name = { $name }のブロックを解除
 actions-menu-delete-message = このメッセージを削除

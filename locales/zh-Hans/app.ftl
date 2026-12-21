@@ -213,7 +213,7 @@ app-contacts-count = { $n ->
 app-kept-through = 已保存至 { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-       *[other] 正在补充：目前已有 { $count } 个对话
+       *[other] 正在统计邮件：目前已有 { $count } 个对话
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -224,8 +224,15 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-       *[other] 正在下载邮件内容：还剩 { $count } 个对话
+       *[other] 正在下载邮件：还剩 { $count } 个对话
     }
+app-kept-paused-offline = 您已离线
+app-kept-paused-signed-out = 已退出登录。请重新登录以继续
+app-kept-paused-slow-down = 服务器要求放慢速度
+app-kept-paused-no-answer = 服务器无响应
+app-kept-paused-daily-limit = 已达每日下载上限
+app-kept-paused-retry = { $why }。将于 { $time } 重试
+app-kept-paused-retry-day = { $why }。将于 { $when } 重试
 
 ## Where saved attachments go.
 

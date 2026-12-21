@@ -57,6 +57,8 @@ spaces-menu-icon = Ikona
 spaces-menu-color = Ngjyra
 spaces-menu-mute = Hesht njoftimet
 spaces-menu-unmute = Aktivizo njoftimet
+spaces-menu-badge-hide = Fshih nga numëruesi
+spaces-menu-badge-show = Shfaq në numërues
 spaces-menu-delete = Fshi hapësirën…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } llogari
     }
 settings-spaces-muted = E heshtur
+settings-spaces-off-badge = Jashtë numëruesit
 settings-spaces-empty = Tërhiqni llogaritë këtu.
 
 ## An account's page in Settings › Accounts

@@ -281,7 +281,7 @@ impl Render for SuggestPopup {
                 .when(i == selected, |d| d.bg(t.hover))
                 .child(super::pictures::face_of(
                     self.faces.get(i).cloned().flatten(),
-                    crate::data::tone_for(p.label()),
+                    crate::data::tone_of(&p.address, p.label()),
                     &crate::data::initials(p.label()),
                     24.,
                 ))

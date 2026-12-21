@@ -97,6 +97,8 @@ compose-save-draft = Save draft
 
 # Notices and errors
 compose-draft-discarded = Draft discarded
+# A message being written was put away, saved to Drafts, for another one that opened in its place.
+compose-draft-saved = Draft saved
 compose-desk-busy = Finish the message in that window first, then put this one back.
 compose-not-connected = That account is not connected yet. Try again in a moment.
 compose-sample-mode-drafts = Sample mode: drafts are not saved.
@@ -160,3 +162,9 @@ compose-send-anyway = Send anyway
 # else asks for nothing. End a word with * to match it as a stem (anhäng* for angehängt is
 # not a stem: write the forms people use). English is always checked too.
 compose-attachment-words = attached, attachment, attachments, attach, see attached, I've attached, included the file
+# The composer's switch on a reply or forward: the sender alone, everyone on the message, or
+# the message passed on to someone new.
+compose-answer-reply = Reply
+compose-answer-reply-all = Reply all
+compose-answer-forward = Forward
+compose-answer-tip = Reply, reply all or forward

@@ -339,8 +339,12 @@ impl Nimbra {
                         )
                         .child(match self.photos.get(&account.id) {
                             Some(photo) => me_avatar(Some(photo), &initial, 18.),
-                            None => avatar(crate::data::tone_for(&account.email), &initial, 18.)
-                                .into_any_element(),
+                            None => avatar(
+                                crate::data::tone_of(&account.email, &account.email),
+                                &initial,
+                                18.,
+                            )
+                            .into_any_element(),
                         })
                         .child(
                             div()

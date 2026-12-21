@@ -104,6 +104,7 @@ actions-menu-original = Pamja origjinale
 actions-menu-forward-attachment = Përcill si bashkëngjitje
 actions-menu-print-conversation = Printo bisedën
 actions-menu-print = Printo
+actions-menu-avatar-color = Ngjyra e avatarit
 actions-menu-block-name = Blloko { $name }
 actions-menu-unblock-name = Zhblloko { $name }
 actions-menu-delete-message = Fshi këtë mesazh

@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Avisarme del correo nuevo
 settings-mute-new-mail = Silenciar las notificaciones de correo nuevo
+settings-mute-spaces = Silenciar espacios
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Desactivadas para Nimbra en { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Mostrar fotos de los remitentes
 settings-notification-buttons = Botones de las notificaciones
 settings-badge = Globo en el icono de la app
 settings-badge-counts = Contar en el globo
+settings-badge-spaces = Espacios en el globo
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Nombre
 settings-account-nickname-detail = Se muestra en la barra lateral en lugar de la dirección. Nunca se envía.
 settings-account-color = Color
 settings-account-color-detail = Tiñe lo seleccionado en la barra lateral mientras se muestra esta cuenta.
+settings-account-avatar-color = Color del avatar
+settings-account-avatar-color-detail = Detrás de tus iniciales donde no haya foto, también en tu correo.
+settings-mailbox-behaviors = Comportamiento de los buzones
+settings-mailbox-behavior = Comportamiento del buzón
+settings-mailbox-archive = Archivo
+settings-mailbox-trash = Papelera
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Enviados
+settings-mailbox-drafts = Borradores
+settings-mailbox-server = Predeterminado del servidor
+settings-mailbox-default = { $name } (predeterminado)
+settings-mailbox-all-mail = Todos
+settings-mailbox-gmail-detail = Al archivar también se puede añadir una etiqueta. Gmail mantiene su propia Papelera, Spam, Enviados y Borradores.
+settings-mailbox-missing = La carpeta elegida ya no está en el servidor, así que se usa la predeterminada.
+settings-mailbox-emptied = Vaciarla elimina para siempre todo lo que hay en esta carpeta.
+settings-mailbox-trash-title = ¿Usar «{ $folder }» como Papelera?
+settings-mailbox-spam-title = ¿Usar «{ $folder }» como Spam?
+settings-mailbox-use-trash = Usar como Papelera
+settings-mailbox-use-spam = Usar como Spam
 # The group title above signing in again.
 settings-account-sign-in = Inicio de sesión
 settings-account-change-servers = Cambiar servidores

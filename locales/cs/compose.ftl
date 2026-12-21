@@ -74,6 +74,7 @@ compose-save-draft = Uložit koncept
 
 # Notices and errors
 compose-draft-discarded = Koncept zahozen
+compose-draft-saved = Koncept uložen
 compose-desk-busy = Nejdřív dokonči zprávu v tom okně a pak tuto vrať zpět.
 compose-not-connected = Tento účet ještě není připojený. Zkus to za chvíli znovu.
 compose-sample-mode-drafts = Ukázkový režim: koncepty se neukládají.
@@ -152,3 +153,7 @@ compose-image-remove = Odstranit
 compose-forgot-attachment = Napsali jste „{ $word }“, ale nic není přiloženo. Chtěli jste přiložit soubory?
 compose-send-anyway = Přesto odeslat
 compose-attachment-words = v příloze, přiložen*, přikládám, příloha, přílohu, přílohy, attached, attachment
+compose-answer-reply = Odpovědět
+compose-answer-reply-all = Odpovědět všem
+compose-answer-forward = Přeposlat
+compose-answer-tip = Odpovědět, odpovědět všem, nebo přeposlat

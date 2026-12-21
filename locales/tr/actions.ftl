@@ -104,6 +104,7 @@ actions-menu-original = Orijinal görünüm
 actions-menu-forward-attachment = Ek olarak ilet
 actions-menu-print-conversation = Görüşmeyi yazdır
 actions-menu-print = Yazdır
+actions-menu-avatar-color = Avatar rengi
 actions-menu-block-name = Engelle: { $name }
 actions-menu-unblock-name = Engeli kaldır: { $name }
 actions-menu-delete-message = Bu iletiyi sil

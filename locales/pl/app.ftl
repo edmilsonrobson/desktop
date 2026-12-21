@@ -231,10 +231,10 @@ app-contacts-count = { $n ->
 app-kept-through = Zachowane od { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Uzupełnianie: na razie { $count } wątek
-        [few] Uzupełnianie: na razie { $count } wątki
-        [many] Uzupełnianie: na razie { $count } wątków
-       *[other] Uzupełnianie: na razie { $count } wątku
+        [one] Liczenie poczty: na razie { $count } wątek
+        [few] Liczenie poczty: na razie { $count } wątki
+        [many] Liczenie poczty: na razie { $count } wątków
+       *[other] Liczenie poczty: na razie { $count } wątku
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -248,11 +248,18 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Pobieranie wiadomości: został { $count } wątek
-        [few] Pobieranie wiadomości: zostały { $count } wątki
-        [many] Pobieranie wiadomości: zostało { $count } wątków
-       *[other] Pobieranie wiadomości: zostało { $count } wątku
+        [one] Pobieranie poczty: został { $count } wątek
+        [few] Pobieranie poczty: zostały { $count } wątki
+        [many] Pobieranie poczty: zostało { $count } wątków
+       *[other] Pobieranie poczty: zostało { $count } wątku
     }
+app-kept-paused-offline = Jesteś offline
+app-kept-paused-signed-out = Wylogowano. Zaloguj się ponownie, aby kontynuować
+app-kept-paused-slow-down = Serwer poprosił o zwolnienie
+app-kept-paused-no-answer = Serwer nie odpowiada
+app-kept-paused-daily-limit = Osiągnięto dzienny limit pobierania
+app-kept-paused-retry = { $why }. Ponowna próba o { $time }
+app-kept-paused-retry-day = { $why }. Ponowna próba { $when }
 
 ## Where saved attachments go.
 

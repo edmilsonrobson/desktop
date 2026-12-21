@@ -70,6 +70,7 @@ compose-save-draft = 임시 저장
 
 # Notices and errors
 compose-draft-discarded = 임시 저장 메일 폐기됨
+compose-draft-saved = 임시 저장 메일 저장됨
 compose-desk-busy = 먼저 해당 윈도우에서 메시지를 완료한 다음 이 메시지를 되돌리십시오.
 compose-not-connected = 해당 계정이 아직 연결되지 않았습니다. 잠시 후 다시 시도하십시오.
 compose-sample-mode-drafts = 샘플 모드: 임시 저장 메일이 저장되지 않습니다.
@@ -141,3 +142,7 @@ compose-image-remove = 삭제
 compose-forgot-attachment = “{ $word }”라고 썼지만 첨부된 파일이 없습니다. 파일을 첨부하시겠어요?
 compose-send-anyway = 그래도 보내기
 compose-attachment-words = 첨부, 첨부파일, 첨부 파일, 첨부합니다, 첨부했습니다
+compose-answer-reply = 답장
+compose-answer-reply-all = 전체 답장
+compose-answer-forward = 전달
+compose-answer-tip = 답장, 전체 답장 또는 전달

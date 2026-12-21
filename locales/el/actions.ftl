@@ -104,6 +104,7 @@ actions-menu-original = Αρχική προβολή
 actions-menu-forward-attachment = Προώθηση ως συνημμένο
 actions-menu-print-conversation = Εκτύπωση συζήτησης
 actions-menu-print = Εκτύπωση
+actions-menu-avatar-color = Χρώμα avatar
 actions-menu-block-name = Αποκλεισμός { $name }
 actions-menu-unblock-name = Άρση αποκλεισμού { $name }
 actions-menu-delete-message = Διαγραφή αυτού του μηνύματος

@@ -106,6 +106,7 @@ actions-menu-original = Původní zobrazení
 actions-menu-forward-attachment = Přeposlat jako přílohu
 actions-menu-print-conversation = Tisknout konverzaci
 actions-menu-print = Tisknout
+actions-menu-avatar-color = Barva avataru
 actions-menu-block-name = Blokovat { $name }
 actions-menu-unblock-name = Odblokovat { $name }
 actions-menu-delete-message = Smazat tuto zprávu

@@ -57,6 +57,8 @@ spaces-menu-icon = Ikon
 spaces-menu-color = Szín
 spaces-menu-mute = Értesítések némítása
 spaces-menu-unmute = Értesítések némításának feloldása
+spaces-menu-badge-hide = Elrejtés a jelvényről
+spaces-menu-badge-show = Megjelenítés a jelvényen
 spaces-menu-delete = Tér törlése…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } fiók
     }
 settings-spaces-muted = Némítva
+settings-spaces-off-badge = Nincs a jelvényen
 settings-spaces-empty = Húzzon ide fiókokat.
 
 ## An account's page in Settings › Accounts

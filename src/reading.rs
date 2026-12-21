@@ -1434,7 +1434,9 @@ impl Nimbra {
             header,
             sender,
             initials,
-            tone: tone.stops(),
+            tone: crate::data::picked_tone(&header.from.address)
+                .unwrap_or(tone)
+                .stops(),
             date: if date.is_empty() { time } else { date },
             body,
         }
@@ -1639,7 +1641,7 @@ impl Nimbra {
             }
             let result = within(cx.background_executor(), move || {
                 let bytes = match client {
-                    Some(client) => client.download(&att.message_id, &att.attachment_id)?,
+                    Some(client) => download_attachment(&*client, &att)?,
                     None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
                         .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
                 };
@@ -3475,6 +3477,24 @@ impl Nimbra {
         )
     }
 
+    /// Opens a menu of one message in the reader. In a message window, for its thread,
+    /// made the open one first (`MessageWindow::on_thread`), once this click is over.
+    fn menu_from_reader(&mut self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(host) = window.root::<MessageWindow>().flatten() else {
+            self.toggle_menu(menu, window, cx);
+            return;
+        };
+        let here = window.window_handle();
+        cx.defer(move |cx| {
+            here.update(cx, |_, window, cx| {
+                host.update(cx, |host, cx| {
+                    host.on_thread(window, cx, |n, window, cx| n.toggle_menu(menu, window, cx))
+                })
+            })
+            .ok();
+        });
+    }
+
     /// One message's header: sender, a one-line recipient summary that expands into every
     /// field (From, To, Cc, Reply-To, Date), and its reply actions. `original`: the
     /// conversation shows its emails in their own formatting.
@@ -3626,19 +3646,39 @@ impl Nimbra {
                     // reply drafted in the conversation makes the row's yours until the next
                     // check, also once the draft is discarded. Drafts lists your own, and a
                     // message not read yet has no sender of its own.
-                    .child(
-                        if index == 0 && (self.in_drafts() || header.from.address.is_empty()) {
-                            self.sender_avatar(mail, self.in_drafts(), 28.)
-                        } else {
-                            self.face_held(
-                                &header.from.address,
-                                super::pictures::held(header.own_copy, header.authenticity),
-                                tone,
-                                &initials,
-                                28.,
-                            )
-                        },
-                    )
+                    .child({
+                        let face =
+                            if index == 0 && (self.in_drafts() || header.from.address.is_empty()) {
+                                self.sender_avatar(mail, self.in_drafts(), 28.)
+                            } else {
+                                self.face_held(
+                                    &header.from.address,
+                                    super::pictures::held(header.own_copy, header.authenticity),
+                                    tone,
+                                    &initials,
+                                    28.,
+                                )
+                            };
+                        // Initials: a click picks their colour (`Menu::AvatarColor`).
+                        let menu = Menu::AvatarColor(index);
+                        div()
+                            .id(("message-face", index))
+                            .relative()
+                            .flex_none()
+                            .child(face)
+                            .when(self.avatar_address_at(index).is_some(), |d| {
+                                d.cursor_pointer()
+                                    .role(gpui::Role::Button)
+                                    .aria_label(t!("actions-menu-avatar-color"))
+                                    .child(menus::anchor_for(&self.menu_anchors, menu))
+                                    .tooltip(tip(t.dark, t!("actions-menu-avatar-color"), ""))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        // Not a click on the header row (which folds it).
+                                        cx.stop_propagation();
+                                        this.menu_from_reader(menu, window, cx)
+                                    }))
+                            })
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -3842,32 +3882,7 @@ impl Nimbra {
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             // Not a click on the header row (which folds it).
                                             cx.stop_propagation();
-                                            let menu = Menu::Message(index);
-                                            // In a message window, for its thread, made the open
-                                            // one first (`MessageWindow::on_thread`), once this
-                                            // click is over.
-                                            match window.root::<MessageWindow>().flatten() {
-                                                Some(host) => {
-                                                    let here = window.window_handle();
-                                                    cx.defer(move |cx| {
-                                                        here.update(cx, |_, window, cx| {
-                                                            host.update(cx, |host, cx| {
-                                                                host.on_thread(
-                                                                    window,
-                                                                    cx,
-                                                                    |n, window, cx| {
-                                                                        n.toggle_menu(
-                                                                            menu, window, cx,
-                                                                        )
-                                                                    },
-                                                                )
-                                                            })
-                                                        })
-                                                        .ok();
-                                                    });
-                                                }
-                                                None => this.toggle_menu(menu, window, cx),
-                                            }
+                                            this.menu_from_reader(Menu::Message(index), window, cx)
                                         })),
                                 )
                             }),
@@ -5237,7 +5252,7 @@ impl Nimbra {
             // Read off the main thread: the file is anyone's.
             let events = within(cx.background_executor(), move || {
                 let bytes = match client {
-                    Some(client) => client.download(&att.message_id, &att.attachment_id)?,
+                    Some(client) => download_attachment(&*client, &att)?,
                     None => crate::eml_files::attachment(&att.message_id, &att.attachment_id)
                         .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
                 };
@@ -6777,6 +6792,44 @@ pub(super) fn own_part(blocks: &[Block]) -> &[Block] {
 
 fn no_content_line(t: &Theme) -> Div {
     div().text_color(t.text3).child(t!("reading-no-content"))
+}
+
+/// A message's file (`attachment_id`, or `mail::ORIGINAL` for the whole message) at `key`,
+/// or, when the message is not there any more (moved, or renumbered by the server since it
+/// was read and kept), where its Message-ID (`message_id`) finds it now.
+pub(super) fn download_found(
+    client: &mail::Client,
+    key: &str,
+    message_id: &str,
+    attachment_id: &str,
+) -> anyhow::Result<Vec<u8>> {
+    match client.download(key, attachment_id) {
+        Err(error) if mail::is_gone(&error) && !message_id.is_empty() => {
+            let now = client
+                .find_message(message_id)?
+                .map(|thread| client.thread(&thread))
+                .transpose()?
+                .and_then(|messages| {
+                    messages
+                        .into_iter()
+                        .find(|m| m.message_id == message_id && m.key != key)
+                });
+            match now {
+                Some(message) => client.download(&message.key, attachment_id),
+                None => Err(error),
+            }
+        }
+        read => read,
+    }
+}
+
+/// A file of a message, found where the message is now (`download_found`).
+pub(super) fn download_attachment(
+    client: &mail::Client,
+    att: &mail::Attachment,
+) -> anyhow::Result<Vec<u8>> {
+    let message_id = att.rfc_message_id.as_deref().unwrap_or_default();
+    download_found(client, &att.message_id, message_id, &att.attachment_id)
 }
 
 #[cfg(test)]

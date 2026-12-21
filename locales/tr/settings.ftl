@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Yeni postalar için bildirim gönder
 settings-mute-new-mail = Yeni e-posta bildirimlerini sessize al
+settings-mute-spaces = Alanları sessize al
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = { -notification-settings } bölümünde Nimbra için kapalı.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Gönderen resimlerini göster
 settings-notification-buttons = Bildirim düğmeleri
 settings-badge = Uygulama simgesinde sayı göster
 settings-badge-counts = Sayılan klasörler
+settings-badge-spaces = Sayıdaki alanlar
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Ad
 settings-account-nickname-detail = Kenar çubuğunda adres yerine görünür. Asla gönderilmez.
 settings-account-color = Renk
 settings-account-color-detail = Bu hesap gösterilirken kenar çubuğundaki seçimi renklendirir.
+settings-account-avatar-color = Avatar rengi
+settings-account-avatar-color-detail = Fotoğraf olmayan her yerde baş harflerinizin arkasında, kendi e-postalarınızda da.
+settings-mailbox-behaviors = Posta kutusu davranışları
+settings-mailbox-behavior = Posta kutusu davranışı
+settings-mailbox-archive = Arşiv
+settings-mailbox-trash = Çöp Kutusu
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Gönderilenler
+settings-mailbox-drafts = Taslaklar
+settings-mailbox-server = Sunucu varsayılanı
+settings-mailbox-default = { $name } (varsayılan)
+settings-mailbox-all-mail = Tüm Postalar
+settings-mailbox-gmail-detail = Arşivleme bir etiket de ekleyebilir. Gmail kendi Çöp Kutusu, Spam, Gönderilenler ve Taslaklar klasörlerini kullanır.
+settings-mailbox-missing = Seçilen klasör artık sunucuda yok, bu yüzden varsayılan kullanılıyor.
+settings-mailbox-emptied = Boşaltmak bu klasördeki her şeyi kalıcı olarak siler.
+settings-mailbox-trash-title = “{ $folder }” Çöp Kutusu olarak kullanılsın mı?
+settings-mailbox-spam-title = “{ $folder }” Spam olarak kullanılsın mı?
+settings-mailbox-use-trash = Çöp Kutusu olarak kullan
+settings-mailbox-use-spam = Spam olarak kullan
 # The group title above signing in again.
 settings-account-sign-in = Oturum açma
 settings-account-change-servers = Sunucuları değiştir

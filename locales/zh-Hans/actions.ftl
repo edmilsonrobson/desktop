@@ -103,6 +103,7 @@ actions-menu-original = 原始视图
 actions-menu-forward-attachment = 作为附件转发
 actions-menu-print-conversation = 打印对话
 actions-menu-print = 打印
+actions-menu-avatar-color = 头像颜色
 actions-menu-block-name = 阻止{ $name }
 actions-menu-unblock-name = 取消阻止{ $name }
 actions-menu-delete-message = 删除此邮件

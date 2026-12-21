@@ -70,6 +70,7 @@ compose-save-draft = Сохранить черновик
 
 # Notices and errors
 compose-draft-discarded = Черновик удалён
+compose-draft-saved = Черновик сохранён
 compose-desk-busy = Сначала допишите письмо в том окне, затем верните это обратно.
 compose-not-connected = Этот аккаунт ещё не подключён. Повторите чуть позже.
 compose-sample-mode-drafts = Деморежим: черновики не сохраняются.
@@ -144,3 +145,7 @@ compose-image-remove = Удалить
 compose-forgot-attachment = Вы написали «{ $word }», но ничего не вложено. Хотели прикрепить файлы?
 compose-send-anyway = Всё равно отправить
 compose-attachment-words = во вложении, вложение, вложения, прикрепил, прикрепила, прикрепляю, прилагаю
+compose-answer-reply = Ответить
+compose-answer-reply-all = Ответить всем
+compose-answer-forward = Переслать
+compose-answer-tip = Ответить, ответить всем или переслать

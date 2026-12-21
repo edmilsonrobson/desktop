@@ -205,6 +205,37 @@ pub fn account_initials_of(accounts: &[crate::settings::AccountRef], email: &str
         .unwrap_or_else(|| initials(email))
 }
 
+/// The avatar colours picked (`Settings::avatar_colors`), as last saved (`note_picked_tones`):
+/// read wherever an avatar is drawn, much of it with no settings at hand.
+static PICKED: std::sync::RwLock<Option<std::collections::HashMap<String, String>>> =
+    std::sync::RwLock::new(None);
+
+/// Keeps the avatar colours picked, for `tone_of`.
+pub fn note_picked_tones(settings: &crate::settings::Settings) {
+    let mut picked = PICKED
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if picked.as_ref() != Some(&settings.avatar_colors) {
+        *picked = Some(settings.avatar_colors.clone());
+    }
+}
+
+/// The colour picked for `address`'s avatar, if one was.
+pub fn picked_tone(address: &str) -> Option<Tone> {
+    let picked = PICKED
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let hex = picked.as_ref()?.get(&address.trim().to_lowercase())?;
+    u32::from_str_radix(hex.strip_prefix('#')?, 16)
+        .ok()
+        .map(Tone::Picked)
+}
+
+/// Someone's avatar colour: the one picked for their address, else `tone_for(name)`.
+pub fn tone_of(address: &str, name: &str) -> Tone {
+    picked_tone(address).unwrap_or_else(|| tone_for(name))
+}
+
 /// A stable avatar colour per sender.
 pub fn tone_for(name: &str) -> Tone {
     const TONES: [Tone; 6] = [
@@ -810,6 +841,7 @@ mod tests {
     #[test]
     fn an_account_is_shown_by_its_name_then_its_nickname_then_its_address() {
         let mut account = crate::settings::AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             nickname: String::new(),
             color: None,

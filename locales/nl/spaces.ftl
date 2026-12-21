@@ -57,6 +57,8 @@ spaces-menu-icon = Symbool
 spaces-menu-color = Kleur
 spaces-menu-mute = Meldingen dempen
 spaces-menu-unmute = Meldingen niet meer dempen
+spaces-menu-badge-hide = Verbergen uit badge
+spaces-menu-badge-show = Tonen in badge
 spaces-menu-delete = Verwijder ruimte…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } accounts
     }
 settings-spaces-muted = Gedempt
+settings-spaces-off-badge = Niet in badge
 settings-spaces-empty = Sleep accounts hierheen.
 
 ## An account's page in Settings › Accounts

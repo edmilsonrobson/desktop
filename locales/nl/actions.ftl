@@ -104,6 +104,7 @@ actions-menu-original = Originele weergave
 actions-menu-forward-attachment = Stuur door als bijlage
 actions-menu-print-conversation = Druk gesprek af
 actions-menu-print = Druk af
+actions-menu-avatar-color = Avatarkleur
 actions-menu-block-name = Blokkeer { $name }
 actions-menu-unblock-name = Deblokkeer { $name }
 actions-menu-delete-message = Verwijder dit bericht

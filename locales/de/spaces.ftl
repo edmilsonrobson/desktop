@@ -57,6 +57,8 @@ spaces-menu-icon = Symbol
 spaces-menu-color = Farbe
 spaces-menu-mute = Benachrichtigungen stummschalten
 spaces-menu-unmute = Benachrichtigungen einschalten
+spaces-menu-badge-hide = Im Kennzeichen ausblenden
+spaces-menu-badge-show = Im Kennzeichen zeigen
 spaces-menu-delete = Bereich löschen …
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } Konten
     }
 settings-spaces-muted = Stummgeschaltet
+settings-spaces-off-badge = Nicht im Kennzeichen
 settings-spaces-empty = Konten hierher ziehen.
 
 ## An account's page in Settings › Accounts

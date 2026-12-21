@@ -57,6 +57,8 @@ spaces-menu-icon = Εικονίδιο
 spaces-menu-color = Χρώμα
 spaces-menu-mute = Σίγαση ειδοποιήσεων
 spaces-menu-unmute = Κατάργηση σίγασης ειδοποιήσεων
+spaces-menu-badge-hide = Απόκρυψη από το σήμα
+spaces-menu-badge-show = Εμφάνιση στο σήμα
 spaces-menu-delete = Διαγραφή χώρου…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } λογαριασμοί
     }
 settings-spaces-muted = Σε σίγαση
+settings-spaces-off-badge = Εκτός σήματος
 settings-spaces-empty = Σύρετε λογαριασμούς εδώ.
 
 ## An account's page in Settings › Accounts

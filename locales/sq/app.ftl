@@ -217,8 +217,8 @@ app-contacts-count = { $n ->
 app-kept-through = E ruajtur deri në { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Po plotësohet: { $count } bisedë deri tani
-       *[other] Po plotësohet: { $count } biseda deri tani
+        [one] Po numërohet posta: { $count } bisedë deri tani
+       *[other] Po numërohet posta: { $count } biseda deri tani
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -230,9 +230,16 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Po shkarkohen mesazhet: mbetet { $count } bisedë
-       *[other] Po shkarkohen mesazhet: mbeten { $count } biseda
+        [one] Po shkarkohet posta: mbetet { $count } bisedë
+       *[other] Po shkarkohet posta: mbeten { $count } biseda
     }
+app-kept-paused-offline = Jeni jashtë linje
+app-kept-paused-signed-out = Dolët nga llogaria. Hyni përsëri për të vazhduar
+app-kept-paused-slow-down = Serveri kërkoi të ngadalësohet
+app-kept-paused-no-answer = Serveri nuk përgjigjet
+app-kept-paused-daily-limit = U arrit kufiri ditor i shkarkimit
+app-kept-paused-retry = { $why }. Riprovim në { $time }
+app-kept-paused-retry-day = { $why }. Riprovim { $when }
 
 ## Where saved attachments go.
 

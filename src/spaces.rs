@@ -202,6 +202,7 @@ pub(super) fn sample_spaces(settings: &mut crate::settings::Settings) {
 /// A Gmail account of the settings with nothing set but its id and address.
 fn plain_account(id: &str, email: &str) -> crate::settings::AccountRef {
     crate::settings::AccountRef {
+        mailboxes: Default::default(),
         id: id.to_string(),
         email: email.to_string(),
         name: String::new(),
@@ -533,6 +534,15 @@ impl Nimbra {
     pub(super) fn toggle_space_muted(&mut self, id: &str, cx: &mut Context<Self>) {
         let muted = self.settings.muted_spaces.contains(id);
         self.settings.mute_space(id, !muted);
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    /// Keeps a Space's unread off the Dock badge, or counts it again. Its new mail still
+    /// notifies (`Settings::badges_account`); the badge follows at once (`watch_system`).
+    pub(super) fn toggle_space_badge(&mut self, id: &str, cx: &mut Context<Self>) {
+        let hidden = self.settings.unbadged_spaces.contains(id);
+        self.settings.hide_space_from_badge(id, !hidden);
         self.save_settings(cx);
         cx.notify();
     }

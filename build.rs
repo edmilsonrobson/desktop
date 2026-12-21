@@ -9,9 +9,15 @@ fn main() {
     embed_locales();
     wpe_glue();
     println!("cargo:rerun-if-changed=assets/windows/nimbra.ico");
-    // Building for Windows on Windows only: the resource compiler is the Windows SDK's. A
-    // check from a Mac (`cargo xwin clippy`) needs no icon.
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || !cfg!(windows) {
+    #[cfg(windows)]
+    windows_icon();
+}
+
+/// Building for Windows on Windows only: the resource compiler is the Windows SDK's (and
+/// winresource is built only there). A check from a Mac (`cargo xwin clippy`) needs no icon.
+#[cfg(windows)]
+fn windows_icon() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
     let mut resource = winresource::WindowsResource::new();

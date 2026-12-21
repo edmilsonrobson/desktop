@@ -70,6 +70,7 @@ compose-save-draft = 下書きを保存
 
 # Notices and errors
 compose-draft-discarded = 下書きを破棄しました
+compose-draft-saved = 下書きを保存しました
 compose-desk-busy = 先にそのウインドウのメッセージを仕上げてから、こちらを戻してください。
 compose-not-connected = そのアカウントはまだ接続されていません。しばらくしてからもう一度お試しください。
 compose-sample-mode-drafts = サンプルモード：下書きは保存されません。
@@ -144,3 +145,7 @@ compose-image-remove = 削除
 compose-forgot-attachment = 「{ $word }」と書かれていますが、何も添付されていません。ファイルを添付しますか？
 compose-send-anyway = このまま送信
 compose-attachment-words = 添付, 添付ファイル, 添付しました, 添付します
+compose-answer-reply = 返信
+compose-answer-reply-all = 全員に返信
+compose-answer-forward = 転送
+compose-answer-tip = 返信、全員に返信、または転送

@@ -70,6 +70,7 @@ compose-save-draft = Tallenna luonnos
 
 # Notices and errors
 compose-draft-discarded = Luonnos hylätty
+compose-draft-saved = Luonnos tallennettu
 compose-desk-busy = Viimeistele ensin viesti tuossa ikkunassa ja palauta sitten tämä.
 compose-not-connected = Tiliä ei ole vielä yhdistetty. Yritä hetken päästä uudelleen.
 compose-sample-mode-drafts = Esittelytila: luonnoksia ei tallenneta.
@@ -142,3 +143,7 @@ compose-image-remove = Poista
 compose-forgot-attachment = Kirjoitit ”{ $word }”, mutta mitään ei ole liitetty. Oliko tarkoitus liittää tiedostoja?
 compose-send-anyway = Lähetä silti
 compose-attachment-words = liitteenä, liite, liitteet, liitteessä, liitin
+compose-answer-reply = Vastaa
+compose-answer-reply-all = Vastaa kaikille
+compose-answer-forward = Välitä
+compose-answer-tip = Vastaa, vastaa kaikille tai välitä

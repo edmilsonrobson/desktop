@@ -90,14 +90,8 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Ladataan postia
+sidebar-counting = Lasketaan postia
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent } %
-# While the conversations are still being listed (no percent yet): how many are kept so far.
-# { $count } is the number, written for the language.
-sidebar-downloading-count =
-    { $n ->
-        [one] { $count } keskustelu
-       *[other] { $count } keskustelua
-    }
 sidebar-downloading-tip = Posti tallennetaan tälle tietokoneelle, jotta sen voi avata ja siitä voi hakea ilman palvelinta
 sidebar-downloaded = Posti ladattu

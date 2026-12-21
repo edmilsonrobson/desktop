@@ -104,6 +104,7 @@ actions-menu-original = Eredeti nézet
 actions-menu-forward-attachment = Továbbítás mellékletként
 actions-menu-print-conversation = Beszélgetés nyomtatása
 actions-menu-print = Nyomtatás
+actions-menu-avatar-color = Avatar színe
 actions-menu-block-name = { $name } letiltása
 actions-menu-unblock-name = { $name } tiltásának feloldása
 actions-menu-delete-message = Ez az üzenet törlése

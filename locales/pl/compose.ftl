@@ -70,6 +70,7 @@ compose-save-draft = Zapisz wersję roboczą
 
 # Notices and errors
 compose-draft-discarded = Odrzucono wersję roboczą
+compose-draft-saved = Zapisano wersję roboczą
 compose-desk-busy = Najpierw dokończ wiadomość w tamtym oknie, a potem wstaw tę z powrotem.
 compose-not-connected = To konto nie jest jeszcze połączone. Spróbuj ponownie za chwilę.
 compose-sample-mode-drafts = Tryb przykładowy: wersje robocze nie są zapisywane.
@@ -147,3 +148,7 @@ compose-image-remove = Usuń
 compose-forgot-attachment = Napisano „{ $word }”, ale nic nie jest załączone. Czy chcesz załączyć pliki?
 compose-send-anyway = Wyślij mimo to
 compose-attachment-words = w załączniku, załącznik, załączniki, załączam, załączony, załączona
+compose-answer-reply = Odpowiedz
+compose-answer-reply-all = Odpowiedz wszystkim
+compose-answer-forward = Przekaż dalej
+compose-answer-tip = Odpowiedz, odpowiedz wszystkim lub przekaż dalej

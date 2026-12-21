@@ -70,6 +70,7 @@ compose-save-draft = Bewaar concept
 
 # Notices and errors
 compose-draft-discarded = Concept weggegooid
+compose-draft-saved = Concept bewaard
 compose-desk-busy = Maak eerst het bericht in dat venster af en zet dit dan terug.
 compose-not-connected = Dat account is nog niet verbonden. Probeer het zo opnieuw.
 compose-sample-mode-drafts = Voorbeeldmodus: concepten worden niet bewaard.
@@ -142,3 +143,7 @@ compose-image-remove = Verwijderen
 compose-forgot-attachment = Je schreef ‘{ $word }’, maar er is niets bijgevoegd. Wilde je bestanden bijvoegen?
 compose-send-anyway = Toch verzenden
 compose-attachment-words = bijgevoegd, bijlage, bijlagen, in de bijlage, bijgaand, voeg ik bij
+compose-answer-reply = Beantwoord
+compose-answer-reply-all = Beantwoord allen
+compose-answer-forward = Stuur door
+compose-answer-tip = Beantwoord, beantwoord allen of stuur door

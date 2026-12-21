@@ -61,6 +61,8 @@ spaces-menu-icon = Icon
 spaces-menu-color = Color
 spaces-menu-mute = Mute notifications
 spaces-menu-unmute = Unmute notifications
+spaces-menu-badge-hide = Hide from badge
+spaces-menu-badge-show = Show on badge
 spaces-menu-delete = Delete Space…
 
 ## Names for screen readers
@@ -150,6 +152,7 @@ settings-spaces-count =
        *[other] { $n } accounts
     }
 settings-spaces-muted = Muted
+settings-spaces-off-badge = Not on badge
 settings-spaces-empty = Drag accounts here.
 
 ## An account's page in Settings › Accounts

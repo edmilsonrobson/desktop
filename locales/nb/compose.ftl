@@ -70,6 +70,7 @@ compose-save-draft = Lagre utkast
 
 # Notices and errors
 compose-draft-discarded = Utkastet er forkastet
+compose-draft-saved = Utkastet er lagret
 compose-desk-busy = Fullfør meldingen i det vinduet først, og legg så denne tilbake.
 compose-not-connected = Den kontoen er ikke tilkoblet ennå. Prøv igjen om et øyeblikk.
 compose-sample-mode-drafts = Eksempelmodus: utkast lagres ikke.
@@ -142,3 +143,7 @@ compose-image-remove = Fjern
 compose-forgot-attachment = Du skrev «{ $word }», men ingenting er vedlagt. Ville du legge ved filer?
 compose-send-anyway = Send likevel
 compose-attachment-words = vedlagt, vedlegg, vedlegget, legger ved, se vedlagt
+compose-answer-reply = Svar
+compose-answer-reply-all = Svar alle
+compose-answer-forward = Videresend
+compose-answer-tip = Svar, svar alle eller videresend

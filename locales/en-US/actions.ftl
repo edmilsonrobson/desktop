@@ -110,6 +110,8 @@ actions-menu-original = Original view
 actions-menu-forward-attachment = Forward as attachment
 actions-menu-print-conversation = Print conversation
 actions-menu-print = Print
+# Colours the initials of the message's sender, on all their mail.
+actions-menu-avatar-color = Avatar color
 actions-menu-block-name = Block { $name }
 actions-menu-unblock-name = Unblock { $name }
 actions-menu-delete-message = Delete this message

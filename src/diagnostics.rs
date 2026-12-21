@@ -87,8 +87,8 @@ impl Nimbra {
                         .map(|oldest| format!(", back to {}", oldest.format("%Y-%m")))
                         .unwrap_or_default();
                     let error = p
-                        .error
-                        .map(|error| format!(", last error: {error}"))
+                        .stalled
+                        .map(|stalled| format!(", last error: {stalled:?}"))
                         .unwrap_or_default();
                     format!("{state}, {} threads{back}{error}", p.threads)
                 }

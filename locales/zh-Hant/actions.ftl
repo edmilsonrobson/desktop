@@ -103,6 +103,7 @@ actions-menu-original = 原始檢視
 actions-menu-forward-attachment = 以附件形式轉寄
 actions-menu-print-conversation = 列印對話
 actions-menu-print = 列印
+actions-menu-avatar-color = 頭像顏色
 actions-menu-block-name = 封鎖{ $name }
 actions-menu-unblock-name = 解除封鎖{ $name }
 actions-menu-delete-message = 刪除此郵件

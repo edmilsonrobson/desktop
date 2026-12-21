@@ -59,6 +59,8 @@ spaces-menu-icon = Значок
 spaces-menu-color = Цвет
 spaces-menu-mute = Отключить уведомления
 spaces-menu-unmute = Включить уведомления
+spaces-menu-badge-hide = Скрыть с наклейки
+spaces-menu-badge-show = Показывать на наклейке
 spaces-menu-delete = Удалить пространство…
 
 ## Names for screen readers
@@ -154,6 +156,7 @@ settings-spaces-count =
        *[other] { $n } аккаунта
     }
 settings-spaces-muted = Без звука
+settings-spaces-off-badge = Не на наклейке
 settings-spaces-empty = Перетащите аккаунты сюда.
 
 ## An account's page in Settings › Accounts

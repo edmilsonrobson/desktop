@@ -2822,6 +2822,7 @@ impl Nimbra {
         {
             return false;
         }
+        self.keep_every_records(view, &parts);
         let listing::AllInboxes {
             rows,
             pages,
@@ -2961,6 +2962,24 @@ impl Nimbra {
             self.keep_up(cx);
         }
         !done
+    }
+
+    /// Each account's own record of every account's `view` (Snoozed, Reminders and the
+    /// others its kept mail does not hold), from what the account just answered: every
+    /// account's mailbox opens from those records (`stored_sources`) until the accounts
+    /// answer, so one saved when the account was last shown on its own would show, at each
+    /// launch, what has long left the mailbox. An empty answer empties the record.
+    fn keep_every_records(&self, view: View, parts: &[(String, anyhow::Result<EveryPart>)]) {
+        if view.base() == View::Search || view == View::ALL_INBOXES {
+            return;
+        }
+        let sources = self
+            .stored_sources(view)
+            .into_iter()
+            .map(|(account, store, record, kept)| (account, store, record, kept.is_some()));
+        for (store, record, rows) in records_answered(sources, parts) {
+            store.save_soon(&record, rows);
+        }
     }
 
     /// Whether `account`'s server has answered every account's search of `check`.
@@ -4512,6 +4531,36 @@ enum Opened {
 /// One account's part of every account's mailbox: its rows, where its next page starts,
 /// and its count (`listing::AccountInbox`).
 type EveryPart = listing::AccountInbox<Mail>;
+
+/// What each account's own record of every account's mailbox becomes
+/// (`keep_every_records`): of `sources` (an account, its store, its record, and whether its
+/// kept mail holds the mailbox), each that the kept mail does not hold and whose account
+/// answered in `parts`, with the rows it answered, kept as `persist` keeps a list.
+fn records_answered<S>(
+    sources: impl IntoIterator<Item = (Option<String>, S, String, bool)>,
+    parts: &[(String, anyhow::Result<EveryPart>)],
+) -> Vec<(S, String, Vec<crate::data::Row>)> {
+    sources
+        .into_iter()
+        .filter(|(_, _, _, kept)| !kept)
+        .filter_map(|(account, store, record, _)| {
+            let account = account?;
+            let (mails, ..) = parts
+                .iter()
+                .find(|(id, _)| *id == account)?
+                .1
+                .as_ref()
+                .ok()?;
+            let rows = listing::kept(
+                mails
+                    .iter()
+                    .filter(|mail| !mail.id.as_deref().is_some_and(super::composer::made_up))
+                    .map(|mail| &mail.row),
+            );
+            Some((store, record, rows))
+        })
+        .collect()
+}
 
 /// A listing of every account's mailbox (`fetch_every`) while its answers come in.
 /// The mailboxes a change to a thread puts it in, and the ones it takes it out of, before
@@ -6070,5 +6119,58 @@ mod every_labels_tests {
                 ),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod records_answered_tests {
+    use super::*;
+
+    fn mail(id: &str) -> Mail {
+        let mut mail = crate::data::inbox().remove(0);
+        mail.id = Some(id.to_string());
+        mail
+    }
+
+    fn source(account: &str, kept: bool) -> (Option<String>, &'static str, String, bool) {
+        (
+            Some(account.to_string()),
+            "store",
+            format!("view-6 of {account}"),
+            kept,
+        )
+    }
+
+    #[test]
+    fn an_accounts_answer_in_every_accounts_mailbox_replaces_its_own_record() {
+        let parts = vec![
+            // Nothing snoozed any more: its record from when it was shown alone goes.
+            ("a".to_string(), Ok((Vec::new(), None, 0))),
+            ("b".to_string(), Ok((vec![mail("b1")], None, 0))),
+            // Not checked: what it saved stays.
+            ("c".to_string(), Err(anyhow::anyhow!("offline"))),
+        ];
+        let sources = [source("a", false), source("b", false), source("c", false)];
+        let records = records_answered(sources, &parts);
+        let ids: Vec<_> = records
+            .iter()
+            .map(|(_, record, rows)| {
+                let rows: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+                (record.as_str(), rows)
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("view-6 of a", vec![]),
+                ("view-6 of b", vec![Some("b1".to_string())])
+            ]
+        );
+    }
+
+    #[test]
+    fn a_mailbox_the_kept_mail_holds_keeps_no_record_from_every_accounts_answer() {
+        let parts = vec![("a".to_string(), Ok((vec![mail("a1")], None, 0)))];
+        assert!(records_answered([source("a", true)], &parts).is_empty());
     }
 }

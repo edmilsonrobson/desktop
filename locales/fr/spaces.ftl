@@ -57,6 +57,8 @@ spaces-menu-icon = Icône
 spaces-menu-color = Couleur
 spaces-menu-mute = Désactiver les notifications
 spaces-menu-unmute = Réactiver les notifications
+spaces-menu-badge-hide = Masquer de la pastille
+spaces-menu-badge-show = Afficher dans la pastille
 spaces-menu-delete = Supprimer l’espace…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } comptes
     }
 settings-spaces-muted = En sourdine
+settings-spaces-off-badge = Hors de la pastille
 settings-spaces-empty = Faites glisser des comptes ici.
 
 ## An account's page in Settings › Accounts

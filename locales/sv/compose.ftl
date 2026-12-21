@@ -70,6 +70,7 @@ compose-save-draft = Spara utkast
 
 # Notices and errors
 compose-draft-discarded = Utkastet har slängts
+compose-draft-saved = Utkastet har sparats
 compose-desk-busy = Skriv klart meddelandet i det fönstret först och lägg sedan tillbaka det här.
 compose-not-connected = Kontot är inte anslutet än. Försök igen om en stund.
 compose-sample-mode-drafts = Exempelläge: utkast sparas inte.
@@ -142,3 +143,7 @@ compose-image-remove = Ta bort
 compose-forgot-attachment = Du skrev ”{ $word }”, men inget är bifogat. Ville du bifoga filer?
 compose-send-anyway = Skicka ändå
 compose-attachment-words = bifogad, bifogat, bifogade, bifogar, bilaga, bilagan, se bifogad
+compose-answer-reply = Svara
+compose-answer-reply-all = Svara alla
+compose-answer-forward = Vidarebefordra
+compose-answer-tip = Svara, svara alla eller vidarebefordra

@@ -70,6 +70,7 @@ compose-save-draft = Gem kladde
 
 # Notices and errors
 compose-draft-discarded = Kladde kasseret
+compose-draft-saved = Kladde gemt
 compose-desk-busy = Gør beskeden i det vindue færdig først, og sæt så denne tilbage.
 compose-not-connected = Den konto er ikke forbundet endnu. Prøv igen om et øjeblik.
 compose-sample-mode-drafts = Eksempeltilstand: kladder gemmes ikke.
@@ -142,3 +143,7 @@ compose-image-remove = Fjern
 compose-forgot-attachment = Du skrev “{ $word }”, men intet er vedhæftet. Ville du vedhæfte filer?
 compose-send-anyway = Send alligevel
 compose-attachment-words = vedhæftet, vedhæftede, vedhæfter, vedhæftning, vedhæftningen, se vedhæftede
+compose-answer-reply = Svar
+compose-answer-reply-all = Svar alle
+compose-answer-forward = Videresend
+compose-answer-tip = Svar, svar alle eller videresend

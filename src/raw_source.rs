@@ -200,31 +200,14 @@ pub(super) fn clipboard_text(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
-/// The whole message at `key`, or, when it is not there any more (moved, or renumbered by
-/// the server since it was read), where its Message-ID finds it now.
+/// The whole message at `key`, or, when it is not there any more, where its Message-ID
+/// finds it now (`reading::download_found`).
 fn download_original(
     client: &mail::Client,
     key: &str,
     message_id: &str,
 ) -> anyhow::Result<Vec<u8>> {
-    match client.download(key, mail::ORIGINAL) {
-        Err(error) if mail::is_gone(&error) && !message_id.is_empty() => {
-            let now = client
-                .find_message(message_id)?
-                .map(|thread| client.thread(&thread))
-                .transpose()?
-                .and_then(|messages| {
-                    messages
-                        .into_iter()
-                        .find(|m| m.message_id == message_id && m.key != key)
-                });
-            match now {
-                Some(message) => client.download(&message.key, mail::ORIGINAL),
-                None => Err(error),
-            }
-        }
-        read => read,
-    }
+    super::reading::download_found(client, key, message_id, mail::ORIGINAL)
 }
 
 fn copy_key(tab: SourceTab) -> &'static str {

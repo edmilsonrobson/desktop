@@ -70,6 +70,7 @@ compose-save-draft = Piszkozat mentése
 
 # Notices and errors
 compose-draft-discarded = Piszkozat elvetve
+compose-draft-saved = Piszkozat mentve
 compose-desk-busy = Előbb fejezze be az üzenetet abban az ablakban, aztán tegye vissza ezt.
 compose-not-connected = Ez a fiók még nincs csatlakoztatva. Próbálja újra egy pillanat múlva.
 compose-sample-mode-drafts = Mintamód: a piszkozatok nem mentődnek.
@@ -142,3 +143,7 @@ compose-image-remove = Eltávolítás
 compose-forgot-attachment = Azt írtad: „{ $word }”, de nincs csatolmány. Fájlokat akartál csatolni?
 compose-send-anyway = Küldés mégis
 compose-attachment-words = csatolva, csatolom, csatolt, csatolmány, csatolmányban, mellékelem, mellékelve
+compose-answer-reply = Válasz
+compose-answer-reply-all = Válasz mindenkinek
+compose-answer-forward = Továbbítás
+compose-answer-tip = Válasz, válasz mindenkinek vagy továbbítás

@@ -104,6 +104,7 @@ actions-menu-original = Alkuperäinen näkymä
 actions-menu-forward-attachment = Välitä liitteenä
 actions-menu-print-conversation = Tulosta keskustelu
 actions-menu-print = Tulosta
+actions-menu-avatar-color = Avatarin väri
 actions-menu-block-name = Estä { $name }
 actions-menu-unblock-name = Poista esto: { $name }
 actions-menu-delete-message = Poista tämä viesti

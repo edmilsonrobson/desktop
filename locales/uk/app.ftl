@@ -225,10 +225,10 @@ app-contacts-count = { $n ->
 app-kept-through = Збережено пошту з: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Заповнення: поки { $count } розмова
-        [few] Заповнення: поки { $count } розмови
-        [many] Заповнення: поки { $count } розмов
-       *[other] Заповнення: поки { $count } розмови
+        [one] Підрахунок пошти: поки { $count } розмова
+        [few] Підрахунок пошти: поки { $count } розмови
+        [many] Підрахунок пошти: поки { $count } розмов
+       *[other] Підрахунок пошти: поки { $count } розмови
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -242,11 +242,18 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Завантаження листів: залишилася { $count } розмова
-        [few] Завантаження листів: залишилося { $count } розмови
-        [many] Завантаження листів: залишилося { $count } розмов
-       *[other] Завантаження листів: залишилося { $count } розмови
+        [one] Завантаження пошти: залишилася { $count } розмова
+        [few] Завантаження пошти: залишилося { $count } розмови
+        [many] Завантаження пошти: залишилося { $count } розмов
+       *[other] Завантаження пошти: залишилося { $count } розмови
     }
+app-kept-paused-offline = Немає підключення до мережі
+app-kept-paused-signed-out = Виконано вихід. Увійдіть знову, щоб продовжити
+app-kept-paused-slow-down = Сервер попросив сповільнитися
+app-kept-paused-no-answer = Сервер не відповідає
+app-kept-paused-daily-limit = Досягнуто денного ліміту завантаження
+app-kept-paused-retry = { $why }. Повтор о { $time }
+app-kept-paused-retry-day = { $why }. Повтор { $when }
 
 ## Where saved attachments go.
 

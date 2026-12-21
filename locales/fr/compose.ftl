@@ -70,6 +70,7 @@ compose-save-draft = Enregistrer
 
 # Notices and errors
 compose-draft-discarded = Brouillon supprimé
+compose-draft-saved = Brouillon enregistré
 compose-desk-busy = Terminez d’abord le message dans cette fenêtre, puis remettez celui-ci en place.
 compose-not-connected = Ce compte n’est pas encore connecté. Réessayez dans un instant.
 compose-sample-mode-drafts = Mode exemple : les brouillons ne sont pas enregistrés.
@@ -142,3 +143,7 @@ compose-image-remove = Supprimer
 compose-forgot-attachment = Vous avez écrit « { $word } », mais rien n’est joint. Vouliez-vous joindre des fichiers ?
 compose-send-anyway = Envoyer quand même
 compose-attachment-words = pièce jointe, pièces jointes, ci-joint, ci-jointe, en pièce jointe, je joins
+compose-answer-reply = Répondre
+compose-answer-reply-all = Répondre à tous
+compose-answer-forward = Transférer
+compose-answer-tip = Répondre, répondre à tous ou transférer

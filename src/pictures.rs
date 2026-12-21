@@ -912,9 +912,52 @@ impl Nimbra {
     ) -> Option<(Tone, String)> {
         let account = nimbra_core::accounts::own_account(&self.settings.accounts, address, held)?;
         Some((
-            crate::data::tone_for(&account.email),
+            crate::data::tone_of(&account.email, &account.email),
             crate::data::account_name_initials(account).unwrap_or_else(|| initials.to_string()),
         ))
+    }
+
+    /// Whose initials the colour row in message `at`'s ⋯ menu colours (`set_avatar_color`):
+    /// its sender's address, or the account's own for the user's own mail, so their account
+    /// looks the same everywhere. None while a picture shows for them instead.
+    pub(super) fn avatar_address_at(&self, at: usize) -> Option<String> {
+        let header = self.message_header_at(at)?;
+        let address = header.from.address.trim();
+        if !mail::is_address(address) {
+            return None;
+        }
+        let held = held(header.own_copy || self.in_drafts(), header.authenticity);
+        if self.picture_held(address, held).is_some() {
+            return None;
+        }
+        Some(
+            nimbra_core::accounts::own_account(&self.settings.accounts, address, held)
+                .map_or(address, |account| account.email.as_str())
+                .to_lowercase(),
+        )
+    }
+
+    /// The colour picked for the initials of message `at`'s sender, if any.
+    pub(super) fn avatar_color_at(&self, at: usize) -> Option<String> {
+        let address = self.avatar_address_at(at)?;
+        self.settings.avatar_color(&address).map(str::to_string)
+    }
+
+    /// Colours the initials of message `at`'s sender `color` wherever they show, on every
+    /// message from them; None gives back the automatic colour.
+    pub(super) fn set_avatar_color(
+        &mut self,
+        at: usize,
+        color: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(address) = self.avatar_address_at(at) else {
+            return;
+        };
+        if self.settings.set_avatar_color(&address, color) {
+            self.save_settings(cx);
+            cx.notify();
+        }
     }
 
     /// A person's avatar on mail that arrived: their picture when one is known (the user's
@@ -943,7 +986,12 @@ impl Nimbra {
             Some((tone, initials)) => {
                 face_of(self.picture_held(address, held), tone, &initials, size)
             }
-            None => face_of(self.picture_held(address, held), tone, initials, size),
+            None => face_of(
+                self.picture_held(address, held),
+                crate::data::picked_tone(address).unwrap_or(tone),
+                initials,
+                size,
+            ),
         }
     }
 
@@ -982,9 +1030,10 @@ impl Nimbra {
         };
         let held = held(m.header.own_copy || drafts, m.authenticity);
         // The user's own: as their account looks everywhere.
-        let (tone, initials) = self
-            .own_look(address, held, initials)
-            .unwrap_or_else(|| (m.tone, initials.to_string()));
+        let (tone, initials) = self.own_look(address, held, initials).unwrap_or_else(|| {
+            let tone = crate::data::picked_tone(address).unwrap_or(m.tone);
+            (tone, initials.to_string())
+        });
         (self.picture_held(address, held), tone, initials)
     }
 

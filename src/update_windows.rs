@@ -134,20 +134,20 @@ fn run_installer(installer: &Path, relaunch: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
     use base64::Engine as _;
-    use ed25519_dalek::{Signer as _, SigningKey};
 
     const SHA: &str = "d0d8030a50fa031a48be09b83a7d431be96e9d6581c54e85a04cc4da604fc81a";
 
-    fn sign(key: &SigningKey, version: &str, sha: &str) -> String {
+    fn sign(key: &Ed25519KeyPair, version: &str, sha: &str) -> String {
         let signature = key.sign(signed_text(version, sha).as_bytes());
-        base64::engine::general_purpose::STANDARD.encode(signature.to_bytes())
+        base64::engine::general_purpose::STANDARD.encode(signature)
     }
 
     #[test]
     fn only_nimbras_signature_for_this_version_and_file_is_taken() {
-        let ours = SigningKey::from_bytes(&[7; 32]);
-        let public = ours.verifying_key().to_bytes();
+        let ours = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+        let public = <[u8; 32]>::try_from(ours.public_key().as_ref()).unwrap();
         let good = sign(&ours, "0.1.27", SHA);
         assert!(signed_by_nimbra(&public, "0.1.27", SHA, &good));
         // The same signature for another version, or another file.
@@ -155,7 +155,7 @@ mod tests {
         let other_file = SHA.replace('d', "e");
         assert!(!signed_by_nimbra(&public, "0.1.27", &other_file, &good));
         // Someone else's key.
-        let theirs = SigningKey::from_bytes(&[9; 32]);
+        let theirs = Ed25519KeyPair::from_seed_unchecked(&[9; 32]).unwrap();
         assert!(!signed_by_nimbra(
             &public,
             "0.1.27",

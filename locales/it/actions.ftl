@@ -104,6 +104,7 @@ actions-menu-original = Vista originale
 actions-menu-forward-attachment = Inoltra come allegato
 actions-menu-print-conversation = Stampa conversazione
 actions-menu-print = Stampa
+actions-menu-avatar-color = Colore avatar
 actions-menu-block-name = Blocca { $name }
 actions-menu-unblock-name = Sblocca { $name }
 actions-menu-delete-message = Elimina questo messaggio

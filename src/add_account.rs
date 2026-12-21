@@ -970,6 +970,7 @@ impl Nimbra {
             }
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    mailboxes: Default::default(),
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),
@@ -1131,6 +1132,7 @@ impl Nimbra {
             }
             None => {
                 let account = AccountRef {
+                    mailboxes: Default::default(),
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),
@@ -3854,6 +3856,7 @@ mod tests {
     #[test]
     fn an_address_already_here_is_refused_however_it_signs_in() {
         let account = |id: &str, email: &str, servers: Option<Servers>| AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),
@@ -4469,6 +4472,7 @@ mod signing_in_again_tests {
         let (_one, _, _, _) = launched_with(&mut app, &[]);
         let id = mail::new_account_id().expect("an account id");
         let mut account = AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),

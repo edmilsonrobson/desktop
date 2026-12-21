@@ -195,7 +195,7 @@ fn cmd_w_closes_the_window_and_the_thread_stays() {
     let mut app = gpui::TestAppContext::single();
     let (_one, _, nimbra, cx) = launched_with(&mut app, std::slice::from_ref(&work));
     let window = open_in_window(&nimbra, cx);
-    keys(window, cx, "cmd-w");
+    keys(window, cx, "secondary-w");
     assert!(!is_open(window, cx));
     assert!(asked_of(&work, "w1").is_empty());
     assert_eq!(rows(&nimbra, cx), ["w1"]);
@@ -236,4 +236,51 @@ fn a_link_to_an_email_opens_its_conversation_in_a_window_of_its_own() {
             assert_eq!(n.notice.as_ref(), Some(&said), "{link}");
         });
     }
+}
+
+#[test]
+fn an_answer_in_the_window_takes_the_place_of_its_reply_there_and_the_main_windows_stays() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, _, nimbra, cx) = launched_with(&mut app, &[server_with("me@work.example", "w1")]);
+    let window = open_in_window(&nimbra, cx);
+    keys(window, cx, "r");
+    cx.cx.simulate_input(window.into(), "About w1");
+    cx.run_until_parked();
+    // A new message written in the main window meanwhile.
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("c");
+    cx.simulate_input("mira@example.com");
+    cx.run_until_parked();
+    // Forward in the message window, its reply open there.
+    cx.cx
+        .update_window(window.into(), |_, window, _| window.activate_window())
+        .expect("the window is open");
+    cx.run_until_parked();
+    window
+        .update(cx, |w, window, cx| {
+            w.reply(ComposeKind::Forward, window, cx)
+        })
+        .expect("the window is open");
+    cx.run_until_parked();
+    let mut written = |key: Option<gpui::AnyWindowHandle>| {
+        nimbra.update(cx, |n, cx| {
+            n.on_desk(key, cx, |n, cx| {
+                n.compose.as_ref().map(|c| {
+                    let out = c.outgoing(cx);
+                    (out.to, out.subject)
+                })
+            })
+        })
+    };
+    assert_eq!(
+        written(Some(window.into())),
+        Some((String::new(), "Fwd: Subject w1".to_string())),
+        "the forward in the window"
+    );
+    assert_eq!(
+        written(None),
+        Some(("mira@example.com".to_string(), String::new())),
+        "the main window's message as it was"
+    );
 }

@@ -129,7 +129,8 @@ impl Nimbra {
             .unwrap_or_default();
         let mut mail = Mail::from(row);
         mail.initials = crate::data::initials(&first).into();
-        mail.tone = crate::data::tone_for(&first);
+        let address = mail.header.to.first().map_or("", |p| p.address.as_str());
+        mail.tone = crate::data::tone_of(address, &first);
         mail.time = scheduled_box::sends(w.item.at_ms).into();
         mail.age = crate::when::Age::Today;
         mail

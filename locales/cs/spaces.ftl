@@ -59,6 +59,8 @@ spaces-menu-icon = Ikona
 spaces-menu-color = Barva
 spaces-menu-mute = Ztlumit oznámení
 spaces-menu-unmute = Zrušit ztlumení oznámení
+spaces-menu-badge-hide = Skrýt z odznaku
+spaces-menu-badge-show = Zobrazit v odznaku
 spaces-menu-delete = Smazat prostor…
 
 ## Names for screen readers
@@ -154,6 +156,7 @@ settings-spaces-count =
        *[other] { $n } účtů
     }
 settings-spaces-muted = Ztlumeno
+settings-spaces-off-badge = Mimo odznak
 settings-spaces-empty = Přetáhni sem účty.
 
 ## An account's page in Settings › Accounts

@@ -170,6 +170,8 @@ static ICONS: &[(&str, &[u8])] = icons![
     "draft",
     "done",
     "circle-check",
+    "circle-pause",
+    "loader-circle",
     "badge-check",
     "copy",
     "scissors",
@@ -388,7 +390,7 @@ fn keep_frame(window: &mut gpui::Window, cx: &mut gpui::Context<Nimbra>) {
 pub fn fixed_bindings() -> Vec<KeyBinding> {
     let bindings = vec![
         // Copies text selected in the reader.
-        KeyBinding::new("cmd-c", input::Copy, Some("Mail")),
+        crate::shortcuts::fixed("secondary-c", input::Copy, Some("Mail")),
         KeyBinding::new("ctrl-c", input::Copy, Some("Mail")),
         // Selects all of the email that has the keyboard (Linux's WPE views draw in the app).
         #[cfg(target_os = "linux")]
@@ -396,18 +398,18 @@ pub fn fixed_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("escape", Dismiss, None),
         // ⌘+ makes emails' text bigger, as in Mail and Safari; ⌘= too: ⌘+ is ⌘⇧= on most
         // keyboards.
-        KeyBinding::new("cmd-=", TextBigger, None),
-        KeyBinding::new("cmd-+", TextBigger, None),
-        KeyBinding::new("cmd--", TextSmaller, None),
-        KeyBinding::new("cmd-0", TextDefault, None),
+        crate::shortcuts::fixed("secondary-=", TextBigger, None),
+        crate::shortcuts::fixed("secondary-+", TextBigger, None),
+        crate::shortcuts::fixed("secondary--", TextSmaller, None),
+        crate::shortcuts::fixed("secondary-0", TextDefault, None),
         // With ⌥, the whole interface.
-        KeyBinding::new("alt-cmd-=", ZoomIn, None),
-        KeyBinding::new("alt-cmd-+", ZoomIn, None),
-        KeyBinding::new("alt-cmd--", ZoomOut, None),
-        KeyBinding::new("alt-cmd-0", ActualSize, None),
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("alt-cmd-h", HideOthers, None),
-        KeyBinding::new("alt-shift-cmd-i", ReportProblem, None),
+        crate::shortcuts::fixed("alt-secondary-=", ZoomIn, None),
+        crate::shortcuts::fixed("alt-secondary-+", ZoomIn, None),
+        crate::shortcuts::fixed("alt-secondary--", ZoomOut, None),
+        crate::shortcuts::fixed("alt-secondary-0", ActualSize, None),
+        crate::shortcuts::fixed("secondary-q", Quit, None),
+        crate::shortcuts::fixed("alt-secondary-h", HideOthers, None),
+        crate::shortcuts::fixed("alt-shift-secondary-i", ReportProblem, None),
         // Walking the window: ← to the sidebar (a shortcut of the table), → back with what
         // is under the cursor.
         KeyBinding::new(
@@ -415,15 +417,15 @@ pub fn fixed_bindings() -> Vec<KeyBinding> {
             OpenSidebarRow,
             Some("Mail && Sidebar && !TextInput"),
         ),
-        KeyBinding::new("cmd-1", GoNumber(1), Some("Mail")),
-        KeyBinding::new("cmd-2", GoNumber(2), Some("Mail")),
-        KeyBinding::new("cmd-3", GoNumber(3), Some("Mail")),
-        KeyBinding::new("cmd-4", GoNumber(4), Some("Mail")),
-        KeyBinding::new("cmd-5", GoNumber(5), Some("Mail")),
-        KeyBinding::new("cmd-6", GoNumber(6), Some("Mail")),
-        KeyBinding::new("cmd-7", GoNumber(7), Some("Mail")),
-        KeyBinding::new("cmd-8", GoNumber(8), Some("Mail")),
-        KeyBinding::new("cmd-9", GoNumber(9), Some("Mail")),
+        crate::shortcuts::fixed("secondary-1", GoNumber(1), Some("Mail")),
+        crate::shortcuts::fixed("secondary-2", GoNumber(2), Some("Mail")),
+        crate::shortcuts::fixed("secondary-3", GoNumber(3), Some("Mail")),
+        crate::shortcuts::fixed("secondary-4", GoNumber(4), Some("Mail")),
+        crate::shortcuts::fixed("secondary-5", GoNumber(5), Some("Mail")),
+        crate::shortcuts::fixed("secondary-6", GoNumber(6), Some("Mail")),
+        crate::shortcuts::fixed("secondary-7", GoNumber(7), Some("Mail")),
+        crate::shortcuts::fixed("secondary-8", GoNumber(8), Some("Mail")),
+        crate::shortcuts::fixed("secondary-9", GoNumber(9), Some("Mail")),
         // Escape belongs to the message editor while it has the keyboard (it closes its
         // link box). Its formatting and the composer's keys come from the table.
         KeyBinding::new("escape", gpui::NoAction, Some("Editor")),
@@ -995,7 +997,7 @@ pub(crate) fn open_main_window(cx: &mut App, app: Option<gpui::Entity<Nimbra>>) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{KeyContext, Keymap, Keystroke};
+    use gpui::{KeyContext, Keymap};
 
     /// Every key the app binds, as `apply_shortcuts` binds them.
     fn keymap() -> Keymap {
@@ -1013,7 +1015,7 @@ mod tests {
         let mut typed = Vec::new();
         let mut actions = Vec::new();
         for key in keys {
-            typed.push(Keystroke::parse_with_os(key, crate::shortcuts::OS).unwrap());
+            typed.push(crate::shortcuts::keystroke(key).unwrap());
             let (bindings, pending) = keymap.bindings_for_input(&typed, &path);
             actions.extend(bindings.iter().map(|b| b.action().name().to_string()));
             if !pending {

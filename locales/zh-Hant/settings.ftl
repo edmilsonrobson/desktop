@@ -437,6 +437,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = 收到新郵件時通知我
 settings-mute-new-mail = 將新郵件通知設為靜音
+settings-mute-spaces = 將空間設為靜音
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = 已在「{ -notification-settings }」中為 Nimbra 關閉。
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -479,6 +480,7 @@ settings-notification-pictures = 顯示寄件人圖片
 settings-notification-buttons = 通知按鈕
 settings-badge = 在 App 圖像上顯示標記
 settings-badge-counts = 標記計數
+settings-badge-spaces = 計入標記的空間
 
 # Settings › Privacy & Security
 
@@ -611,6 +613,25 @@ settings-account-nickname = 名稱
 settings-account-nickname-detail = 在側邊欄中取代地址顯示。不會被寄出。
 settings-account-color = 顏色
 settings-account-color-detail = 顯示此帳號時，以此顏色標示側邊欄中的選取項目。
+settings-account-avatar-color = 頭像顏色
+settings-account-avatar-color-detail = 沒有照片時顯示在你的姓名首字母後方，你的郵件中也是如此。
+settings-mailbox-behaviors = 郵件匣行為
+settings-mailbox-behavior = 郵件匣行為
+settings-mailbox-archive = 封存
+settings-mailbox-trash = 垃圾桶
+settings-mailbox-spam = 垃圾郵件
+settings-mailbox-sent = 寄件備份
+settings-mailbox-drafts = 草稿
+settings-mailbox-server = 伺服器預設
+settings-mailbox-default = { $name }（預設）
+settings-mailbox-all-mail = 所有郵件
+settings-mailbox-gmail-detail = 封存時也可以加上標籤。Gmail 保留自己的垃圾桶、垃圾郵件、寄件備份和草稿。
+settings-mailbox-missing = 所選資料夾已不在伺服器上，因此使用預設資料夾。
+settings-mailbox-emptied = 清空會永久刪除此資料夾中的所有郵件。
+settings-mailbox-trash-title = 要將「{ $folder }」用作垃圾桶嗎？
+settings-mailbox-spam-title = 要將「{ $folder }」用作垃圾郵件嗎？
+settings-mailbox-use-trash = 用作垃圾桶
+settings-mailbox-use-spam = 用作垃圾郵件
 # The group title above signing in again.
 settings-account-sign-in = 登入
 settings-account-change-servers = 變更伺服器

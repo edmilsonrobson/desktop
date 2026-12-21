@@ -70,6 +70,7 @@ compose-save-draft = Salvează ciorna
 
 # Notices and errors
 compose-draft-discarded = Ciornă eliminată
+compose-draft-saved = Ciornă salvată
 compose-desk-busy = Terminați mai întâi mesajul din acea fereastră, apoi readuceți-l pe acesta.
 compose-not-connected = Contul nu este încă conectat. Încercați din nou peste câteva momente.
 compose-sample-mode-drafts = Mod demonstrativ: ciornele nu sunt salvate.
@@ -143,3 +144,7 @@ compose-image-remove = Elimină
 compose-forgot-attachment = Ai scris „{ $word }”, dar nu este nimic atașat. Voiai să atașezi fișiere?
 compose-send-anyway = Trimite oricum
 compose-attachment-words = atașat, atașată, atașez, atașament, atașamentul, în atașament
+compose-answer-reply = Răspunde
+compose-answer-reply-all = Răspunde tuturor
+compose-answer-forward = Redirecționează
+compose-answer-tip = Răspunde, răspunde tuturor sau redirecționează

@@ -15,7 +15,7 @@ fn server() -> Arc<Fake> {
 
 /// ⌘K, `words` typed: what the first row does.
 fn palette(nimbra: &Entity<Nimbra>, cx: &mut VisualTestContext, words: &str) -> PaletteRun {
-    cx.simulate_keystrokes("cmd-k");
+    cx.simulate_keystrokes("secondary-k");
     cx.simulate_input(words);
     cx.run_until_parked();
     nimbra.read_with(cx, |nimbra, _| {

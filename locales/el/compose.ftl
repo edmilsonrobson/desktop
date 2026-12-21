@@ -70,6 +70,7 @@ compose-save-draft = Αποθήκευση πρόχειρου
 
 # Notices and errors
 compose-draft-discarded = Το πρόχειρο απορρίφθηκε
+compose-draft-saved = Το πρόχειρο αποθηκεύτηκε
 compose-desk-busy = Ολοκληρώστε πρώτα το μήνυμα σε εκείνο το παράθυρο και μετά επαναφέρετε αυτό.
 compose-not-connected = Αυτός ο λογαριασμός δεν έχει συνδεθεί ακόμη. Δοκιμάστε ξανά σε λίγο.
 compose-sample-mode-drafts = Λειτουργία δείγματος: τα πρόχειρα δεν αποθηκεύονται.
@@ -142,3 +143,7 @@ compose-image-remove = Αφαίρεση
 compose-forgot-attachment = Γράψατε «{ $word }», αλλά δεν υπάρχει συνημμένο. Θέλατε να επισυνάψετε αρχεία;
 compose-send-anyway = Αποστολή ούτως ή άλλως
 compose-attachment-words = συνημμένο, συνημμένα, επισυνάπτω, επισυνάπτεται, επισυνάπτονται
+compose-answer-reply = Απάντηση
+compose-answer-reply-all = Απάντηση σε όλους
+compose-answer-forward = Προώθηση
+compose-answer-tip = Απάντηση, απάντηση σε όλους ή προώθηση

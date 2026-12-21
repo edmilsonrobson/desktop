@@ -224,7 +224,7 @@ mod platform {
     use std::sync::Once;
 
     use objc::declare::ClassDecl;
-    use objc::runtime::{BOOL, Class, NO, Object, Sel};
+    use objc::runtime::{BOOL, Class, NO, Object, Sel, YES};
     use objc::{class, msg_send, sel, sel_impl};
 
     use super::{DisplayOptions, Event, MailApp, post};
@@ -281,10 +281,31 @@ mod platform {
         static INSTALLED: Once = Once::new();
         INSTALLED.call_once(|| {
             disable_app_nap();
+            check_spelling_while_typing();
             observe_workspace();
             observe_appearance();
             watch_network();
         });
+    }
+
+    /// Underlines misspelled words in the composer. WebKit checks spelling as you type only
+    /// while `WebContinuousSpellCheckingEnabled` is on, and nothing turns it on in an app
+    /// without Safari's Edit menu. Registered as a default, so turning it off from the
+    /// right-click menu's Spelling and Grammar still sticks.
+    fn check_spelling_while_typing() {
+        // SAFETY: main thread; the dictionary and its key and value are made here and
+        // autoreleased, and NSUserDefaults lives for the life of the process.
+        unsafe {
+            let defaults: *mut Object = msg_send![class!(NSUserDefaults), standardUserDefaults];
+            if defaults.is_null() {
+                return;
+            }
+            let on: *mut Object = msg_send![class!(NSNumber), numberWithBool: YES];
+            let key = ns_string("WebContinuousSpellCheckingEnabled");
+            let values: *mut Object =
+                msg_send![class!(NSDictionary), dictionaryWithObject: on forKey: key];
+            let _: () = msg_send![defaults, registerDefaults: values];
+        }
     }
 
     /// Keeps macOS App Nap from throttling background timers and mail checks when Nimbra's

@@ -89,13 +89,8 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = 正在下载邮件
+sidebar-counting = 正在统计邮件
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
-# While the conversations are still being listed (no percent yet): how many are kept so far.
-# { $count } is the number, written for the language.
-sidebar-downloading-count =
-    { $n ->
-       *[other] { $count } 个对话
-    }
 sidebar-downloading-tip = 正在将邮件保存到这台电脑，以便无需服务器也能打开和搜索
 sidebar-downloaded = 邮件已下载

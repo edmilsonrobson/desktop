@@ -447,6 +447,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Уведомлять о новой почте
 settings-mute-new-mail = Отключить уведомления о новых письмах
+settings-mute-spaces = Пространства без звука
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Отключено для Nimbra { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -489,6 +490,7 @@ settings-notification-pictures = Показывать фото отправит�
 settings-notification-buttons = Кнопки уведомлений
 settings-badge = Наклейка на значке приложения
 settings-badge-counts = Число на наклейке
+settings-badge-spaces = Пространства на наклейке
 
 # Settings › Privacy & Security
 
@@ -636,6 +638,25 @@ settings-account-nickname = Название
 settings-account-nickname-detail = Показывается на боковой панели вместо адреса. Никогда не отправляется.
 settings-account-color = Цвет
 settings-account-color-detail = Окрашивает выделение на боковой панели, пока показан этот аккаунт.
+settings-account-avatar-color = Цвет аватара
+settings-account-avatar-color-detail = Фон ваших инициалов везде, где нет фото, и в ваших письмах тоже.
+settings-mailbox-behaviors = Поведение ящиков
+settings-mailbox-behavior = Поведение ящика
+settings-mailbox-archive = Архив
+settings-mailbox-trash = Корзина
+settings-mailbox-spam = Спам
+settings-mailbox-sent = Отправленные
+settings-mailbox-drafts = Черновики
+settings-mailbox-server = По умолчанию сервера
+settings-mailbox-default = { $name } (по умолчанию)
+settings-mailbox-all-mail = Вся почта
+settings-mailbox-gmail-detail = При архивации можно также добавлять ярлык. Корзина, Спам, Отправленные и Черновики остаются от Gmail.
+settings-mailbox-missing = Выбранной папки больше нет на сервере, поэтому используется папка по умолчанию.
+settings-mailbox-emptied = Очистка навсегда удаляет всё в этой папке.
+settings-mailbox-trash-title = Использовать «{ $folder }» как Корзину?
+settings-mailbox-spam-title = Использовать «{ $folder }» как Спам?
+settings-mailbox-use-trash = Использовать как Корзину
+settings-mailbox-use-spam = Использовать как Спам
 # The group title above signing in again.
 settings-account-sign-in = Вход
 settings-account-change-servers = Изменить серверы

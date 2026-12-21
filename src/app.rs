@@ -676,7 +676,21 @@ struct Source {
     thread: Option<String>,
 }
 
+/// Which message a `Source` is, whatever mail it is (sample mail has no Message-ID): its
+/// conversation, its provider's id, its Message-ID and its date.
+pub(super) type MessageKey = (Option<String>, String, String, i64);
+
 impl Source {
+    /// Which message it is.
+    fn key(&self) -> MessageKey {
+        (
+            self.thread.clone(),
+            self.header.key.clone(),
+            self.header.message_id.clone(),
+            self.header.date_ms,
+        )
+    }
+
     /// The latest message of a thread.
     fn latest(mail: &Mail) -> Self {
         Source {
@@ -875,6 +889,10 @@ pub struct Nimbra {
     /// The other accounts' labels, as their stores last kept them (`read_labels`) or as listed
     /// while they were shown, for their threads in every account's mailboxes (`labels_of`).
     account_labels: HashMap<String, Vec<mail::Label>>,
+    /// Accounts whose Mailboxes were just changed, with the connection they had then (its
+    /// address): until a new one has listed its folders, which folder does each job is not
+    /// known, and Settings does not say a picked one is gone (`set_mailbox`).
+    mailboxes_settling: HashMap<String, usize>,
     /// The accounts whose `account_labels` are a whole list (listed while shown, or after a
     /// rename), not only labels made this session: their store's older copy adds nothing.
     labels_whole: HashSet<String>,
@@ -937,8 +955,6 @@ pub struct Nimbra {
     dbs: HashMap<String, Arc<nimbra_core::mailstore::MailStore>>,
     /// The background fill of each account's older mail, while it runs.
     fills: HashMap<String, nimbra_core::mailstore::Backfill>,
-    /// Gmail-over-IMAP accounts whose fill runs at `GMAIL_IMAP_PACE` (`repace_fills`).
-    paced_fills: HashSet<String>,
     /// A mailbox was checked from the kept mail this session: the fills may start.
     fill_ready: bool,
     /// The sidebar and Settings are redrawn now and then while a fill is under way
@@ -1018,6 +1034,9 @@ pub struct Nimbra {
     /// until Drafts is listed again, by row id: Edit draft on such a row brings its
     /// composer back, as Gmail does not know the row's id.
     closed_drafts: Vec<(String, Composer)>,
+    /// The message the last one opened here took the place of, while Undo can bring it
+    /// back (`replace_compose`).
+    replaced: Option<composer::Replaced>,
     /// Rows of discarded drafts, hidden through every listing (`install`) until a listing
     /// after their delete (`true` once it went through) no longer has them.
     hidden_drafts: HashMap<ThreadKey, bool>,
@@ -1726,6 +1745,10 @@ pub struct Nimbra {
     unread_return: Option<(ThreadKey, Option<ThreadKey>)>,
     /// What took each cleared thread out of the list, so undo can reverse it.
     removed_by: HashMap<ThreadKey, mail::Change>,
+    /// What each thread's last Trash, Spam, Restore or Not spam moved its account's Drafts
+    /// count by, after the count's floor at zero (`recount`), so that Undo moves it back by
+    /// as much (`recount_back`).
+    drafted: HashMap<ThreadKey, i32>,
     config: Option<gmail::Config>,
     /// Microsoft's sign-in (Outlook.com, Microsoft 365), when it is set up on this Mac.
     microsoft: Option<crate::microsoft::Config>,
@@ -1952,6 +1975,7 @@ impl Nimbra {
         }
         crate::ui::set_zoom_to_fit(settings.zoom(), cx);
         crate::usage::opened(settings.usage_counts);
+        crate::data::note_picked_tones(&settings);
         // Screenshots show the sample account with signatures of its own.
         if !screen.is_empty() && settings.accounts.is_empty() && settings.signatures.is_empty() {
             sample_signatures(&mut settings);
@@ -2097,7 +2121,6 @@ impl Nimbra {
             other_stores: HashMap::new(),
             dbs: HashMap::new(),
             fills: HashMap::new(),
-            paced_fills: HashSet::new(),
             fill_ready: false,
             watching_fills: false,
             bars: HashMap::new(),
@@ -2327,6 +2350,7 @@ impl Nimbra {
             tallies_kept: HashMap::new(),
             every_labels: Vec::new(),
             account_labels: HashMap::new(),
+            mailboxes_settling: HashMap::new(),
             labels_whole: HashSet::new(),
             labels_listed: false,
             restore_place: crate::place::load(),
@@ -2388,6 +2412,7 @@ impl Nimbra {
             drafts_fetching: Default::default(),
             draft_wanted: None,
             closed_drafts: Vec::new(),
+            replaced: None,
             hidden_drafts: HashMap::new(),
             discarding: HashSet::new(),
             saved_drafts: HashMap::new(),
@@ -2494,6 +2519,7 @@ impl Nimbra {
             unread_left_out: None,
             unread_return: None,
             removed_by: HashMap::new(),
+            drafted: HashMap::new(),
             config,
             microsoft,
             connection: None,
@@ -3798,6 +3824,7 @@ impl Nimbra {
     fn save_settings(&self, cx: &mut Context<Self>) {
         // ⌃1 to ⌃9 bound only while there are Spaces.
         spaces::sync_space_keys(self.spaces_shown(), cx);
+        crate::data::note_picked_tones(&self.settings);
         // Written on the settings thread, newest last; quitting waits for it.
         if crate::settings::save(&self.settings).is_err() {
             eprintln!("nimbra: could not save settings");

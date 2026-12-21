@@ -2098,7 +2098,7 @@ impl Nimbra {
                         .child(self.face(
                             &person.address,
                             person.authenticity,
-                            crate::data::tone_for(label),
+                            crate::data::tone_of(&person.address, label),
                             &crate::data::initials(label),
                             ROW_AVATAR,
                         ))

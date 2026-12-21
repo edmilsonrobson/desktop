@@ -451,6 +451,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Powiadamiaj o nowej poczcie
 settings-mute-new-mail = Wycisz powiadomienia o nowych wiadomościach
+settings-mute-spaces = Wycisz przestrzenie
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Wyłączone dla Nimbry w { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -493,6 +494,7 @@ settings-notification-pictures = Pokazuj zdjęcia nadawców
 settings-notification-buttons = Przyciski powiadomień
 settings-badge = Plakietka na ikonie aplikacji
 settings-badge-counts = Liczby na plakietce
+settings-badge-spaces = Przestrzenie na plakietce
 
 # Settings › Privacy & Security
 
@@ -640,6 +642,25 @@ settings-account-nickname = Nazwa
 settings-account-nickname-detail = Wyświetlana na pasku bocznym zamiast adresu. Nigdy nie jest wysyłana.
 settings-account-color = Kolor
 settings-account-color-detail = Barwi zaznaczenie na pasku bocznym, gdy wyświetlane jest to konto.
+settings-account-avatar-color = Kolor awatara
+settings-account-avatar-color-detail = Za Twoimi inicjałami wszędzie tam, gdzie nie ma zdjęcia, także w Twojej poczcie.
+settings-mailbox-behaviors = Działanie skrzynek
+settings-mailbox-behavior = Działanie skrzynki
+settings-mailbox-archive = Archiwum
+settings-mailbox-trash = Kosz
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Wysłane
+settings-mailbox-drafts = Wersje robocze
+settings-mailbox-server = Domyślny serwera
+settings-mailbox-default = { $name } (domyślny)
+settings-mailbox-all-mail = Wszystkie
+settings-mailbox-gmail-detail = Archiwizowanie może też dodać etykietę. Gmail zachowuje własny Kosz, Spam, Wysłane i Wersje robocze.
+settings-mailbox-missing = Wybranego folderu nie ma już na serwerze, więc używany jest domyślny.
+settings-mailbox-emptied = Opróżnienie trwale usuwa wszystko w tym folderze.
+settings-mailbox-trash-title = Użyć „{ $folder }” jako Kosz?
+settings-mailbox-spam-title = Użyć „{ $folder }” jako Spam?
+settings-mailbox-use-trash = Użyj jako Kosz
+settings-mailbox-use-spam = Użyj jako Spam
 # The group title above signing in again.
 settings-account-sign-in = Logowanie
 settings-account-change-servers = Zmień serwery

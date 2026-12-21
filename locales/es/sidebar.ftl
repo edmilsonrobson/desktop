@@ -94,14 +94,8 @@ sidebar-accounts =
 ## opens the account's page in Settings › Accounts (Privacy & Security for several).
 
 sidebar-downloading = Descargando correo
+sidebar-counting = Contando correo
 # { $percent } is a whole number, 0 to 100.
 sidebar-downloading-percent = { $percent }%
-# While the conversations are still being listed (no percent yet): how many are kept so far.
-# { $count } is the number, written for the language.
-sidebar-downloading-count =
-    { $n ->
-        [one] { $count } conversación
-       *[other] { $count } conversaciones
-    }
 sidebar-downloading-tip = El correo se guarda en este equipo para abrirlo y buscar en él sin el servidor
 sidebar-downloaded = Correo descargado

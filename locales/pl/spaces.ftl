@@ -59,6 +59,8 @@ spaces-menu-icon = Ikona
 spaces-menu-color = Kolor
 spaces-menu-mute = Wycisz powiadomienia
 spaces-menu-unmute = Wyłącz wyciszenie powiadomień
+spaces-menu-badge-hide = Ukryj z plakietki
+spaces-menu-badge-show = Pokaż na plakietce
 spaces-menu-delete = Usuń przestrzeń…
 
 ## Names for screen readers
@@ -154,6 +156,7 @@ settings-spaces-count =
        *[other] { $n } konta
     }
 settings-spaces-muted = Wyciszona
+settings-spaces-off-badge = Poza plakietką
 settings-spaces-empty = Przeciągnij tu konta.
 
 ## An account's page in Settings › Accounts

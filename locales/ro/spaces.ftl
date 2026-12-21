@@ -58,6 +58,8 @@ spaces-menu-icon = Pictogramă
 spaces-menu-color = Culoare
 spaces-menu-mute = Dezactivează notificările
 spaces-menu-unmute = Activează notificările
+spaces-menu-badge-hide = Ascunde din insignă
+spaces-menu-badge-show = Arată în insignă
 spaces-menu-delete = Șterge spațiul…
 
 ## Names for screen readers
@@ -150,6 +152,7 @@ settings-spaces-count =
        *[other] { $n } de conturi
     }
 settings-spaces-muted = Fără sunet
+settings-spaces-off-badge = Nu e în insignă
 settings-spaces-empty = Trageți conturi aici.
 
 ## An account's page in Settings › Accounts

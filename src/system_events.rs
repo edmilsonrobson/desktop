@@ -152,12 +152,11 @@ pub(super) struct MenuState {
     pub source: bool,
 }
 
-/// Whether `account` is muted: on its own (Settings › Notifications) or with its Space. Its
-/// new mail doesn't notify and the Dock badge leaves it out, whether notifications are on
-/// app-wide or not (`Settings::notifies_account` is also false when they are off).
-pub(crate) fn is_muted(settings: &crate::settings::Settings, account: &str) -> bool {
-    settings.muted_accounts.contains(account)
-        || (settings.spaces_on() && settings.muted_spaces.contains(settings.space_of(account)))
+/// Whether `account`'s unread stays off the Dock badge: muted on its own (Settings ›
+/// Notifications), or in a Space muted or kept off the badge (`Settings::badges_account`),
+/// whether notifications are on app-wide or not. A Space kept off the badge still notifies.
+pub(crate) fn off_badge(settings: &crate::settings::Settings, account: &str) -> bool {
+    settings.muted_accounts.contains(account) || !settings.badges_account(account)
 }
 
 impl Nimbra {
@@ -178,7 +177,8 @@ impl Nimbra {
                 .is_some_and(|m| !m.header.key.is_empty());
         MenuState {
             open,
-            answer: open && !self.palette && self.compose.is_none(),
+            // With a message being written too: the answer takes its place.
+            answer: open && !self.palette,
             done: targets && self.done_change().is_some(),
             targets,
             spam: targets && self.spam_change() == Some(mail::Change::Spam),
@@ -852,7 +852,11 @@ impl Nimbra {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             if SETTLING.with(|n| n.get()) == turn {
-                this.update(cx, |this, _| this.reset_watches()).ok();
+                this.update(cx, |this, _| {
+                    this.reset_watches();
+                    this.wake_fills();
+                })
+                .ok();
                 crate::integration::end_pauses();
             }
         })
@@ -897,12 +901,13 @@ impl Nimbra {
     }
 
     /// The badge's number for every account connected, whatever Space is shown, leaving out
-    /// the muted ones (`is_muted`): they stay quiet, though their unread shows in the app.
+    /// the muted ones and the Spaces kept off it (`off_badge`): their unread still shows in
+    /// the app.
     pub(super) fn badge_count(&self) -> u32 {
         if self.sample_with_spaces() {
             return self.sample_badge();
         }
-        let shown = (self.connection.is_some() && !is_muted(&self.settings, &self.account_id))
+        let shown = (self.connection.is_some() && !off_badge(&self.settings, &self.account_id))
             .then(|| self.inbox_unread());
         badge(
             self.settings.badge_count,
@@ -910,7 +915,7 @@ impl Nimbra {
             shown,
             &self.account_unread,
             &self.unread_elsewhere,
-            |id| self.others.contains_key(id) && !is_muted(&self.settings, id),
+            |id| self.others.contains_key(id) && !off_badge(&self.settings, id),
         )
     }
 
@@ -1573,7 +1578,7 @@ mod window_tests {
         // The first message of the run, where the rich editor can't start (as in the tests,
         // or on Linux without WPE WebKit): it is written in the plain fields.
         event(&nimbra, cx, Event::OpenUrls(links));
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         let undo = undo_time(&nimbra, cx);
         wait(cx, undo);
         let lunch = (
@@ -1605,7 +1610,7 @@ mod window_tests {
         write_new(cx, "ana@example.com", "Plans", "Tomorrow");
         event(&nimbra, cx, mailto("mailto:mira@example.com?subject=Lunch"));
         assert_eq!(notice(&nimbra, cx), Some(t!("system-mailto-busy")));
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         let undo = undo_time(&nimbra, cx);
         wait(cx, undo);
         let plans = (

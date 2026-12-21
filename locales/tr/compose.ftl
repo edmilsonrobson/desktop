@@ -70,6 +70,7 @@ compose-save-draft = Taslağı kaydet
 
 # Notices and errors
 compose-draft-discarded = Taslak silindi
+compose-draft-saved = Taslak kaydedildi
 compose-desk-busy = Önce o penceredeki iletiyi bitirin, sonra bunu geri koyun.
 compose-not-connected = Bu hesap henüz bağlı değil. Birazdan yeniden deneyin.
 compose-sample-mode-drafts = Örnek mod: taslaklar kaydedilmez.
@@ -142,3 +143,7 @@ compose-image-remove = Kaldır
 compose-forgot-attachment = “{ $word }” yazdınız ama ek yok. Dosya eklemek mi istediniz?
 compose-send-anyway = Yine de gönder
 compose-attachment-words = ekte, ek dosya, ekli, ekteki, ekledim, ekte bulabilirsiniz
+compose-answer-reply = Yanıtla
+compose-answer-reply-all = Tümünü yanıtla
+compose-answer-forward = İlet
+compose-answer-tip = Yanıtla, tümünü yanıtla veya ilet

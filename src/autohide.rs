@@ -94,6 +94,11 @@ impl Peek {
         self.from + (to - self.from) * eased
     }
 
+    /// Away and still: nothing to follow until the pointer comes to the edge.
+    pub fn away(&self) -> bool {
+        !self.shown && !self.moving()
+    }
+
     pub fn moving(&self) -> bool {
         let seconds = if self.shown { IN_SECONDS } else { OUT_SECONDS };
         self.since

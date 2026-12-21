@@ -5,7 +5,8 @@
 //! `shortcuts.json`, only for the actions that differ from their defaults. The keys that
 //! stay as they are (⌘Q, ⌘C, zoom, the composer's) are bound in `main.rs`.
 //!
-//! A key is written as GPUI writes it ("cmd-f", "shift-j", "g i" for G then I). A key
+//! A key is written as GPUI writes it ("cmd-f", "shift-j", "g i" for G then I), but "cmd"
+//! is ⌘ on a Mac and Ctrl elsewhere (`secondary`). A key
 //! without ⌘ or ⌃ belongs to the mail view alone, so it never fires while typing; a key
 //! with one of them takes the action's own context (`Shortcut::chord`).
 
@@ -42,6 +43,13 @@ pub const OS: OperatingSystem = if cfg!(target_os = "macos") {
 
 /// The mail view, while no text field has the keyboard.
 pub const MAIL: &str = "Mail && !TextInput";
+/// A window with a message being written in it, the keyboard outside the message and any
+/// text field (in an email, say): Reply, Reply all and Forward still answer there, taking
+/// the message's place or switching it (`Nimbra::open_compose_from`). The window's other
+/// single-letter keys stay off while a message is written.
+pub const ANSWERING: &str = "Composer && !ComposeCard && !TextInput";
+/// The actions whose single-letter keys also work in `ANSWERING`.
+const ANSWERS: [&str; 3] = ["reply", "reply-all", "forward-message"];
 /// The composer, and the message editor in it (a web view, whose page runs the formatting
 /// keys itself: `editor_keys`).
 pub const COMPOSER: &str = "Composer";
@@ -434,7 +442,7 @@ pub fn normalize(key: &str) -> Option<String> {
     let steps = key
         .split_whitespace()
         .map(|step| {
-            let parsed = Keystroke::parse_with_os(step, crate::shortcuts::OS).ok()?;
+            let parsed = keystroke(step)?;
             (!MODIFIER_NAMES.contains(&parsed.key.as_str()))
                 .then(|| parsed.unparse(crate::shortcuts::OS))
         })
@@ -444,10 +452,8 @@ pub fn normalize(key: &str) -> Option<String> {
 
 /// Whether the key has ⌘ or ⌃ (in any step).
 fn is_chord(key: &str) -> bool {
-    key.split_whitespace().any(|step| {
-        Keystroke::parse_with_os(step, crate::shortcuts::OS)
-            .is_ok_and(|k| k.modifiers.platform || k.modifiers.control)
-    })
+    key.split_whitespace()
+        .any(|step| keystroke(step).is_some_and(|k| k.modifiers.platform || k.modifiers.control))
 }
 
 /// Where a key of the action applies. The editor's keys apply in the editor alone.
@@ -506,7 +512,34 @@ fn binding(key: &str, action: Box<dyn Action>, context: Option<&str>) -> Option<
     let context = context
         .and_then(|c| KeyBindingContextPredicate::parse(c).ok())
         .map(Rc::new);
-    KeyBinding::load_for_os(key, action, context, None, OS).ok()
+    KeyBinding::load_for_os(&secondary(key), action, context, None, OS).ok()
+}
+
+/// A binding of a key written in the code, as `KeyBinding::new` makes one, but one that can
+/// have "secondary-": ⌘ on a Mac, Ctrl elsewhere.
+pub fn fixed<A: Action>(key: &str, action: A, context: Option<&str>) -> KeyBinding {
+    binding(key, Box::new(action), context).expect("a key and context GPUI takes")
+}
+
+/// `key` as GPUI writes it. Nimbra's "cmd" is ⌘ on a Mac and Ctrl elsewhere (the table,
+/// the presets and the keys people saved have it), which GPUI calls "secondary". No key is
+/// named "cmd", so only modifiers change.
+fn secondary(key: &str) -> String {
+    key.split('-')
+        .map(|part| {
+            if part.eq_ignore_ascii_case("cmd") {
+                "secondary"
+            } else {
+                part
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// One step of a key (`secondary`), or `None` when GPUI cannot read it.
+pub fn keystroke(step: &str) -> Option<Keystroke> {
+    Keystroke::parse_with_os(&secondary(step), OS).ok()
 }
 
 /// `bindings` with exact repeats taken out, the first kept. Off a Mac ⌘ is Ctrl, so an
@@ -540,6 +573,9 @@ pub fn bindings(overrides: &Overrides) -> Vec<KeyBinding> {
         for key in keys_in(overrides, shortcut) {
             let context = context_for(shortcut, &key);
             let made = binding(&key, (shortcut.action)(), context);
+            if context == Some(MAIL) && ANSWERS.contains(&shortcut.id) {
+                app.extend(binding(&key, (shortcut.action)(), Some(ANSWERING)));
+            }
             if context == Some(EDITOR) {
                 editor.extend(made);
                 continue;
@@ -671,7 +707,7 @@ pub fn glyph(key: &str) -> String {
 }
 
 fn step_glyph(step: &str) -> String {
-    let Ok(k) = Keystroke::parse_with_os(step, crate::shortcuts::OS) else {
+    let Some(k) = keystroke(step) else {
         return step.to_string();
     };
     let m = k.modifiers;
@@ -747,7 +783,7 @@ pub fn caps(keys: &[String]) -> Vec<(String, Vec<String>)> {
 /// the ⌃ twin of a ⌘ key.
 pub fn compact(keys: &[String]) -> Vec<String> {
     let twin_of = |key: &str| -> Option<String> {
-        let k = Keystroke::parse_with_os(key, crate::shortcuts::OS).ok()?;
+        let k = keystroke(key)?;
         if key.contains(' ') || !k.modifiers.control || k.modifiers.platform {
             return None;
         }
@@ -1332,9 +1368,22 @@ mod tests {
         ("l", M, "AddLabel"),
     ];
 
+    #[test]
+    fn cmd_is_command_on_a_mac_and_ctrl_elsewhere() {
+        assert_eq!(secondary("alt-cmd--"), "alt-secondary--");
+        assert_eq!(secondary("g i"), "g i");
+        for (os, mac) in [
+            (OperatingSystem::Mac, true),
+            (OperatingSystem::Windows, false),
+            (OperatingSystem::Linux, false),
+        ] {
+            let k = Keystroke::parse_with_os(&secondary("cmd-k"), os).unwrap();
+            assert_eq!((k.modifiers.platform, k.modifiers.control), (mac, !mac));
+        }
+    }
+
     fn spelled(key: &str) -> Vec<String> {
-        KeyBinding::load_for_os(key, Box::new(gpui::NoAction), None, None, OS)
-            .unwrap()
+        fixed(key, gpui::NoAction, None)
             .keystrokes()
             .iter()
             .map(|k| k.unparse(crate::shortcuts::OS))
@@ -1407,6 +1456,18 @@ mod tests {
                 spelled(key),
                 Some(EDITOR.to_string()),
                 "zed::NoAction".to_string(),
+            ));
+        }
+        // Reply, Reply all and Forward also answer while a message is written (`ANSWERING`).
+        for (key, action) in [
+            ("r", Reply.name()),
+            ("a", ReplyAll.name()),
+            ("f", ForwardMessage.name()),
+        ] {
+            expected.push((
+                spelled(key),
+                Some(ANSWERING.to_string()),
+                action.to_string(),
             ));
         }
         // Bound once each (`unique`): off a Mac ⌘ is Ctrl, so a ⌘ key and its ⌃ twin are one.

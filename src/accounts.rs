@@ -511,6 +511,38 @@ impl Nimbra {
         self.load_selected(cx);
     }
 
+    /// What reads `id`'s connection from its settings and saved sign-in, as at launch: its
+    /// servers' or token's, or Google's. `None` when it cannot be read (not an account
+    /// here, or Google is not set up); `Some(Err)` when its Microsoft sign-in cannot be.
+    fn reader(&self, id: &str) -> Option<Result<Reader, ()>> {
+        let account = self
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == id)
+            .cloned()?;
+        if self.not_gmail(id) {
+            let Ok(microsoft) = self.credential_setup(id) else {
+                return Some(Err(()));
+            };
+            return Some(Ok(Box::new(move || {
+                stored_connection(&account, microsoft.as_ref())
+            })));
+        }
+        let config = self.config.clone()?;
+        let email = self.email_of(id).unwrap_or_default();
+        Some(Ok(Box::new(move || {
+            Ok(gmail::stored_refresh_token(&account.id)?.map(|token| {
+                crate::contacts::wrap(
+                    gmail::Client::new(config, token, account.id.clone())
+                        .with_address(&email)
+                        .with_mailboxes(&account.mailboxes),
+                    &email,
+                )
+            }))
+        })))
+    }
+
     /// Connects the account shown with its saved sign-in. `sign_in` is for when there is
     /// none: whether to go on to Google, as the button that asked for it says.
     pub(super) fn connect(&mut self, sign_in: bool, cx: &mut Context<Self>) {
@@ -521,31 +553,14 @@ impl Nimbra {
             self.connected(generation, &id, read, sign_in, cx);
             return;
         }
-        let read: Box<dyn FnOnce() -> anyhow::Result<Option<Arc<mail::Client>>> + Send> = if self
-            .not_gmail(&id)
-        {
-            let Some(account) = self.settings.accounts.iter().find(|a| a.id == id).cloned() else {
-                return;
-            };
-            let Ok(microsoft) = self.credential_setup(&id) else {
+        let read = match self.reader(&id) {
+            Some(Ok(read)) => read,
+            Some(Err(())) => {
                 self.status = Status::Failed(no_microsoft());
                 cx.notify();
                 return;
-            };
-            Box::new(move || stored_connection(&account, microsoft.as_ref()))
-        } else {
-            let Some(config) = self.config.clone() else {
-                return;
-            };
-            let (key, email) = (id.clone(), self.email_of(&id).unwrap_or_default());
-            Box::new(move || {
-                Ok(gmail::stored_refresh_token(&key)?.map(|token| {
-                    crate::contacts::wrap(
-                        gmail::Client::new(config, token, key).with_address(&email),
-                        &email,
-                    )
-                }))
-            })
+            }
+            None => return,
         };
         let prefetched = prefetch::reading(&id);
         let reading = self.read_keychain(cx);
@@ -677,17 +692,21 @@ impl Nimbra {
                             .filter_map(|(account, microsoft)| {
                                 let connection =
                                     stored_connection(&account, microsoft.as_ref()).ok()??;
-                                Some((connection, account.id))
+                                Some((connection, account))
                             })
                             .collect::<Vec<_>>()
                     })
                     .await;
                 this.update(cx, |this, cx| {
-                    for (connection, id) in found {
+                    for (connection, account) in found {
+                        let id = account.id.clone();
+                        // Built from settings changed since: the connection asked for after
+                        // the change takes its place (`reconnect`).
                         if id != this.account_id
                             && !this.others.contains_key(&id)
                             && this.not_gmail(&id)
                             && !this.settings.is_off(&id)
+                            && this.reads_as(&account)
                         {
                             this.others.insert(id.clone(), connection);
                             this.open_other_store(id, cx);
@@ -721,8 +740,16 @@ impl Nimbra {
                 for (id, token) in found {
                     if id != this.account_id && this.settings.on_accounts().any(|a| a.id == id) {
                         let email = this.email_of(&id).unwrap_or_default();
+                        let mailboxes = this
+                            .settings
+                            .accounts
+                            .iter()
+                            .find(|a| a.id == id)
+                            .map(|a| a.mailboxes.clone())
+                            .unwrap_or_default();
                         let client = gmail::Client::new(config.clone(), token, id.clone())
-                            .with_address(&email);
+                            .with_address(&email)
+                            .with_mailboxes(&mailboxes);
                         this.others
                             .insert(id.clone(), crate::contacts::wrap(client, &email));
                         this.open_other_store(id, cx);
@@ -1059,6 +1086,7 @@ impl Nimbra {
         self.selected = 0;
         self.palette = false;
         self.removed_by.clear();
+        self.drafted.clear();
         self.moved.clear();
         self.left_folder.clear();
         crate::integration::end_pauses();
@@ -1124,6 +1152,7 @@ impl Nimbra {
             Some(entry) => entry.email = email.to_string(),
             None => {
                 self.settings.accounts.push(crate::settings::AccountRef {
+                    mailboxes: Default::default(),
                     shared_mailboxes: Vec::new(),
                     // Added in the Space shown.
                     space: self.shown_space(),
@@ -2089,16 +2118,77 @@ impl Nimbra {
         cx.notify();
     }
 
+    /// Picks the folder `account` uses for `role` (a label id), or the server's own with
+    /// `None`, and builds its connection again to use it (`reconnect`).
+    pub(super) fn set_mailbox(
+        &mut self,
+        account: &str,
+        role: nimbra_core::mail::Role,
+        label: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entry) = self.settings.accounts.iter_mut().find(|a| a.id == account) else {
+            return;
+        };
+        if entry.mailboxes.get(role) == label.as_deref() {
+            return;
+        }
+        entry.mailboxes.set(role, label.as_deref());
+        let connection = self.client_for(Some(account));
+        let address = connection
+            .as_ref()
+            .map_or(0, |c| Arc::as_ptr(c) as *const () as usize);
+        self.mailboxes_settling.insert(account.to_string(), address);
+        self.save_settings(cx);
+        self.reconnect(account, cx);
+        cx.notify();
+    }
+
+    /// `account`'s labels as a new connection listed them (Settings, after its Mailboxes
+    /// changed), while it is not shown: a folder given a job is no label any more, and the
+    /// server's own one is again. The account shown lists its own (`reconnect`).
+    pub(super) fn relisted_elsewhere(
+        &mut self,
+        account: &str,
+        listed: Vec<mail::Label>,
+        cx: &mut Context<Self>,
+    ) {
+        if account == self.account_id || !self.others.contains_key(account) {
+            return;
+        }
+        if let Some(store) = self.other_stores.get(account)
+            && let Some(mut saved) = store.load::<Saved>("meta")
+        {
+            saved.labels = listed.clone();
+            store.save_soon("meta", saved);
+        }
+        self.account_labels.insert(account.to_string(), listed);
+        self.labels_whole.insert(account.to_string());
+        self.merge_every_labels();
+        cx.notify();
+    }
+
+    /// Whether a connection built from `account` (as the settings were) reads what the
+    /// settings say now: its shared mailboxes, and the folders doing Archive and the rest.
+    fn reads_as(&self, account: &AccountRef) -> bool {
+        self.settings.accounts.iter().any(|a| {
+            a.id == account.id
+                && a.mailboxes == account.mailboxes
+                && a.shared_mailboxes == account.shared_mailboxes
+        })
+    }
+
     /// Builds `account`'s connection anew from its settings and saved sign-in, as at launch
-    /// (`stored_connection`): after a change to what it reads (its shared mailboxes). One
-    /// not shown is dropped and connected again (`connect_others`); the one shown has its
-    /// new connection take up its store, then its labels and mailbox are listed again. One
-    /// not connected yet is left alone: it is built from the settings when it is.
+    /// (`reader`): after a change to what it reads (its shared mailboxes, the folders it
+    /// uses for Archive and the rest). One not shown is dropped and connected again
+    /// (`connect_others`), and one being connected from the settings before the change is
+    /// not kept; the one shown has its new connection take up its store, then its labels and
+    /// mailbox are listed again. One not connected yet is built from the settings when it
+    /// is. One left while its new connection was being built is connected again.
     pub(super) fn reconnect(&mut self, account: &str, cx: &mut Context<Self>) {
         if account != self.account_id {
-            if self.others.remove(account).is_some() {
-                self.connect_others(cx);
-            }
+            self.others.remove(account);
+            self.connect_others(cx);
             return;
         }
         if self.connection.is_none() {
@@ -2113,7 +2203,7 @@ impl Nimbra {
         else {
             return;
         };
-        let Ok(microsoft) = self.credential_setup(account) else {
+        let Some(Ok(read)) = self.reader(account) else {
             return;
         };
         let generation = self.account_gen;
@@ -2123,7 +2213,7 @@ impl Nimbra {
             let built = cx
                 .background_executor()
                 .spawn(async move {
-                    let connection = stored_connection(&entry, microsoft.as_ref()).ok()??;
+                    let connection = read().ok()??;
                     if let Some(store) = &store {
                         connection.keep_rows_in(store);
                     }
@@ -2134,9 +2224,15 @@ impl Nimbra {
                 let Some((connection, kept_in)) = built else {
                     return;
                 };
+                // Left meanwhile, its old connection kept for it: that one is built again.
+                if this.account_id != id {
+                    this.reconnect(&id, cx);
+                    return;
+                }
+                // Changed again meanwhile: the connection built for that takes its place.
                 if this.account_gen != generation
-                    || this.account_id != id
                     || this.connection.is_none()
+                    || !this.reads_as(&entry)
                 {
                     return;
                 }
@@ -2200,6 +2296,9 @@ fn clear_store(store: &Arc<crate::store::Store>) {
     // Its database whether or not it is open: through its writer, or its files.
     nimbra_core::mailstore::clear(store);
 }
+
+/// Reads an account's connection (`Nimbra::reader`). Blocking: the keychain.
+type Reader = Box<dyn FnOnce() -> anyhow::Result<Option<Arc<mail::Client>>> + Send>;
 
 /// Whether a message from `account` is on its way to its server: being sent, not waiting in
 /// the queue for the connection. Signing out or removing it waits for that; what only waits

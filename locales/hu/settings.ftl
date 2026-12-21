@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Értesítés új levelekről
 settings-mute-new-mail = Új levelek értesítéseinek némítása
+settings-mute-spaces = Terek némítása
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = A Nimbra számára kikapcsolva itt: { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Feladók képeinek mutatása
 settings-notification-buttons = Értesítések gombjai
 settings-badge = Jelvény az alkalmazásikonon
 settings-badge-counts = A jelvény számlálója
+settings-badge-spaces = Terek a jelvényen
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Név
 settings-account-nickname-detail = A címe helyett ez látszik az oldalsávon. Soha nem kerül elküldésre.
 settings-account-color = Szín
 settings-account-color-detail = Ezzel a színnel jelöli a kijelölést az oldalsávon, amíg ez a fiók látható.
+settings-account-avatar-color = Avatar színe
+settings-account-avatar-color-detail = A monogramod mögött mindenhol, ahol nincs fénykép, a saját leveleiden is.
+settings-mailbox-behaviors = Postafiók viselkedése
+settings-mailbox-behavior = Postafiók viselkedése
+settings-mailbox-archive = Archívum
+settings-mailbox-trash = Kuka
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Elküldött
+settings-mailbox-drafts = Piszkozatok
+settings-mailbox-server = Szerver alapértelmezése
+settings-mailbox-default = { $name } (alapértelmezett)
+settings-mailbox-all-mail = Összes levél
+settings-mailbox-gmail-detail = Az archiválás címkét is hozzáadhat. A Gmail megtartja a saját Kukáját, Spamjét, Elküldöttjeit és Piszkozatait.
+settings-mailbox-missing = A kiválasztott mappa már nincs a szerveren, ezért az alapértelmezett használatos.
+settings-mailbox-emptied = Az ürítés véglegesen töröl mindent ebben a mappában.
+settings-mailbox-trash-title = Kukaként használja ezt: „{ $folder }”?
+settings-mailbox-spam-title = Spamként használja ezt: „{ $folder }”?
+settings-mailbox-use-trash = Használat Kukaként
+settings-mailbox-use-spam = Használat Spamként
 # The group title above signing in again.
 settings-account-sign-in = Bejelentkezés
 settings-account-change-servers = Szerverek módosítása

@@ -635,18 +635,14 @@ const UPDATE_KEY: [u8; 32] = [
 /// Whether `signature` (base64) is `key`'s Ed25519 signature of `message`.
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 fn signed_with(key: &[u8; 32], message: &str, signature: &str) -> bool {
+    use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
     use base64::Engine as _;
-    use ed25519_dalek::{Signature, VerifyingKey};
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(signature.trim()) else {
+    let Ok(signature) = base64::engine::general_purpose::STANDARD.decode(signature.trim()) else {
         return false;
     };
-    let Ok(signature) = Signature::from_slice(&bytes) else {
-        return false;
-    };
-    let Ok(key) = VerifyingKey::from_bytes(key) else {
-        return false;
-    };
-    key.verify_strict(message.as_bytes(), &signature).is_ok()
+    UnparsedPublicKey::new(&ED25519, key)
+        .verify(message.as_bytes(), &signature)
+        .is_ok()
 }
 
 /// Only Linux's system installs an update when asked: elsewhere `check` gets it ready.
@@ -849,5 +845,51 @@ mod tests {
         let (got, _) = downloaded(body.clone(), &sha_of(&body));
         let error = got.unwrap_err().to_string();
         assert_eq!(error, t!("system-update-error-too-large").to_string());
+    }
+
+    /// Nimbra's real update key against real releases (0.1.79's `latest-windows.json`,
+    /// `latest-tarball-x86_64.json` and `latest-appimage-x86_64.json`): each signature passes
+    /// for its own text, and fails with one byte of it flipped or for another version, so a
+    /// verifier that takes every signature, or none of Nimbra's, can never ship.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn nimbras_released_signatures_pass_with_its_key_and_altered_ones_do_not() {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let releases = [
+            (
+                "nimbra-windows-update\n",
+                "9bc64ff7e75dbc4ed389ae9a23a05573b365501b3e12b1a0e3c319615503091d",
+                concat!(
+                    "XNG/lpr6WA2060nUroimHkMTNGMgZmtFUj1m5kNw52m8B8",
+                    "9lXigtIpJDzP8N0nh54fZuaZ/K+D9+B0Pyn40gAA=="
+                ),
+            ),
+            (
+                "nimbra-linux-update\nmachine=x86_64\n",
+                "67368ae2c9dbd4fadde831c0a54edc894f22e37b2e78cecf4108a5170530c4b4",
+                concat!(
+                    "7skYoJyO94F820BqAjQq91RhZ1mIz3WKkYo+5KfcjSE7kf",
+                    "BA1WSrWFp2TCnShyYHPp1Pm+GYagybM1GQ0ESTBQ=="
+                ),
+            ),
+            (
+                "nimbra-linux-update\nkind=appimage\nmachine=x86_64\n",
+                "a28ccb2cb85aaa59f29c3d7d50012e04077dc12b32b30c0453d3d1a461613447",
+                concat!(
+                    "YAifXlr+RInWzS2f+MSCkoW98IahX+MCx689IaVAg7ej9B",
+                    "fT4uLXXp1Kagr6lE9dD4fVagoxTJEOdXjoOSQrAA=="
+                ),
+            ),
+        ];
+        for (header, sha, signature) in releases {
+            let text = |version: &str| format!("{header}version={version}\nsha256={sha}\n");
+            assert!(signed_with(&UPDATE_KEY, &text("0.1.79"), signature));
+            assert!(!signed_with(&UPDATE_KEY, &text("0.1.80"), signature));
+            let mut flipped = b64.decode(signature).unwrap();
+            flipped[0] ^= 1;
+            let flipped = b64.encode(flipped);
+            assert!(!signed_with(&UPDATE_KEY, &text("0.1.79"), &flipped));
+        }
     }
 }

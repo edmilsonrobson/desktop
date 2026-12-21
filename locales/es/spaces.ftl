@@ -57,6 +57,8 @@ spaces-menu-icon = Icono
 spaces-menu-color = Color
 spaces-menu-mute = Silenciar notificaciones
 spaces-menu-unmute = Activar notificaciones
+spaces-menu-badge-hide = Ocultar del globo
+spaces-menu-badge-show = Mostrar en el globo
 spaces-menu-delete = Eliminar espacio…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } cuentas
     }
 settings-spaces-muted = Silenciado
+settings-spaces-off-badge = Fuera del globo
 settings-spaces-empty = Arrastra cuentas aquí.
 
 ## An account's page in Settings › Accounts

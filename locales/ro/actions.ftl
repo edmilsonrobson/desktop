@@ -105,6 +105,7 @@ actions-menu-original = Vizualizare originală
 actions-menu-forward-attachment = Redirecționează ca atașament
 actions-menu-print-conversation = Tipărește conversația
 actions-menu-print = Tipărește
+actions-menu-avatar-color = Culoarea avatarului
 actions-menu-block-name = Blochează { $name }
 actions-menu-unblock-name = Deblochează { $name }
 actions-menu-delete-message = Șterge acest mesaj

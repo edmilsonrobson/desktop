@@ -57,6 +57,8 @@ spaces-menu-icon = Simge
 spaces-menu-color = Renk
 spaces-menu-mute = Bildirimleri sessize al
 spaces-menu-unmute = Bildirimlerin sesini aç
+spaces-menu-badge-hide = Sayıdan gizle
+spaces-menu-badge-show = Sayıda göster
 spaces-menu-delete = Alanı sil…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } hesap
     }
 settings-spaces-muted = Sessizde
+settings-spaces-off-badge = Sayıda değil
 settings-spaces-empty = Hesapları buraya sürükleyin.
 
 ## An account's page in Settings › Accounts

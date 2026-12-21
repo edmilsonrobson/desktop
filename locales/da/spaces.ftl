@@ -57,6 +57,8 @@ spaces-menu-icon = Symbol
 spaces-menu-color = Farve
 spaces-menu-mute = Slå notifikationer fra
 spaces-menu-unmute = Slå notifikationer til
+spaces-menu-badge-hide = Skjul fra kendetegn
+spaces-menu-badge-show = Vis i kendetegn
 spaces-menu-delete = Slet område…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } konti
     }
 settings-spaces-muted = Lydløs
+settings-spaces-off-badge = Ikke i kendetegn
 settings-spaces-empty = Træk konti hertil.
 
 ## An account's page in Settings › Accounts

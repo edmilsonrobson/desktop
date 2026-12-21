@@ -440,6 +440,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Avvisami della nuova posta
 settings-mute-new-mail = Silenzia le notifiche dei nuovi messaggi
+settings-mute-spaces = Silenzia gli spazi
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Disattivate per Nimbra { $os ->
         [linux] nelle impostazioni di notifica del desktop
@@ -485,6 +486,7 @@ settings-notification-pictures = Mostra le immagini dei mittenti
 settings-notification-buttons = Pulsanti delle notifiche
 settings-badge = Badge sull’icona dell’app
 settings-badge-counts = Conteggio del badge
+settings-badge-spaces = Spazi nel badge
 
 # Settings › Privacy & Security
 
@@ -622,6 +624,25 @@ settings-account-nickname = Nome
 settings-account-nickname-detail = Mostrato nella barra laterale al posto dell’indirizzo. Mai inviato.
 settings-account-color = Colore
 settings-account-color-detail = Colora la selezione nella barra laterale mentre è mostrato questo account.
+settings-account-avatar-color = Colore avatar
+settings-account-avatar-color-detail = Dietro le tue iniziali ovunque non ci sia una foto, anche nella tua posta.
+settings-mailbox-behaviors = Comportamenti delle caselle
+settings-mailbox-behavior = Comportamento della casella
+settings-mailbox-archive = Archivio
+settings-mailbox-trash = Cestino
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Inviati
+settings-mailbox-drafts = Bozze
+settings-mailbox-server = Predefinito del server
+settings-mailbox-default = { $name } (predefinito)
+settings-mailbox-all-mail = Tutti i messaggi
+settings-mailbox-gmail-detail = L’archiviazione può anche aggiungere un’etichetta. Gmail mantiene i propri Cestino, Spam, Inviati e Bozze.
+settings-mailbox-missing = La cartella scelta non è più sul server, quindi si usa quella predefinita.
+settings-mailbox-emptied = Svuotarla elimina definitivamente tutto ciò che contiene.
+settings-mailbox-trash-title = Usare «{ $folder }» come Cestino?
+settings-mailbox-spam-title = Usare «{ $folder }» come Spam?
+settings-mailbox-use-trash = Usa come Cestino
+settings-mailbox-use-spam = Usa come Spam
 # The group title above signing in again.
 settings-account-sign-in = Accesso
 settings-account-change-servers = Cambia server

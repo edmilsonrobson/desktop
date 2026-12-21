@@ -70,6 +70,7 @@ compose-save-draft = Зберегти чернетку
 
 # Notices and errors
 compose-draft-discarded = Чернетку відхилено
+compose-draft-saved = Чернетку збережено
 compose-desk-busy = Спершу завершіть лист у тому вікні, а потім поверніть цей.
 compose-not-connected = Цей обліковий запис ще не підключено. Спробуйте ще раз за мить.
 compose-sample-mode-drafts = Демо-режим: чернетки не зберігаються.
@@ -144,3 +145,7 @@ compose-image-remove = Вилучити
 compose-forgot-attachment = Ви написали «{ $word }», але нічого не вкладено. Хотіли прикріпити файли?
 compose-send-anyway = Усе одно надіслати
 compose-attachment-words = у вкладенні, вкладення, прикріпив, прикріпила, прикріплюю, додаю файл
+compose-answer-reply = Відповісти
+compose-answer-reply-all = Відповісти всім
+compose-answer-forward = Переслати
+compose-answer-tip = Відповісти, відповісти всім або переслати

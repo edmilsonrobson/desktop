@@ -57,6 +57,8 @@ spaces-menu-icon = Kuvake
 spaces-menu-color = Väri
 spaces-menu-mute = Mykistä ilmoitukset
 spaces-menu-unmute = Poista ilmoitusten mykistys
+spaces-menu-badge-hide = Piilota merkistä
+spaces-menu-badge-show = Näytä merkissä
 spaces-menu-delete = Poista tila…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } tiliä
     }
 settings-spaces-muted = Mykistetty
+settings-spaces-off-badge = Ei merkissä
 settings-spaces-empty = Vedä tilejä tähän.
 
 ## An account's page in Settings › Accounts

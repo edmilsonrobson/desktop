@@ -106,6 +106,7 @@ actions-menu-original = Исходный вид
 actions-menu-forward-attachment = Переслать как вложение
 actions-menu-print-conversation = Напечатать цепочку
 actions-menu-print = Напечатать
+actions-menu-avatar-color = Цвет аватара
 actions-menu-block-name = Заблокировать { $name }
 actions-menu-unblock-name = Разблокировать { $name }
 actions-menu-delete-message = Удалить это письмо

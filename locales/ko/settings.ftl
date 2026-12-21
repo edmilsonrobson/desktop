@@ -431,6 +431,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = 새로운 메일 알림
 settings-mute-new-mail = 새 메일 알림 끄기
+settings-mute-spaces = 스페이스 알림 끄기
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = { -notification-settings }에서 Nimbra에 대해 꺼져 있습니다.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -473,6 +474,7 @@ settings-notification-pictures = 발신자 사진 보기
 settings-notification-buttons = 알림 버튼
 settings-badge = 앱 아이콘에 배지 표시
 settings-badge-counts = 배지 개수
+settings-badge-spaces = 배지에 포함할 스페이스
 
 # Settings › Privacy & Security
 
@@ -605,6 +607,25 @@ settings-account-nickname = 이름
 settings-account-nickname-detail = 사이드바에 주소 대신 표시됩니다. 보내지지 않습니다.
 settings-account-color = 색상
 settings-account-color-detail = 이 계정을 보는 동안 사이드바의 선택 항목을 이 색으로 표시합니다.
+settings-account-avatar-color = 아바타 색상
+settings-account-avatar-color-detail = 사진이 없는 곳에서 이니셜 뒤에 표시됩니다. 내 메일에도 적용됩니다.
+settings-mailbox-behaviors = 메일함 동작
+settings-mailbox-behavior = 메일함 동작
+settings-mailbox-archive = 보관함
+settings-mailbox-trash = 휴지통
+settings-mailbox-spam = 스팸
+settings-mailbox-sent = 보낸 편지함
+settings-mailbox-drafts = 임시 보관함
+settings-mailbox-server = 서버 기본값
+settings-mailbox-default = { $name } (기본값)
+settings-mailbox-all-mail = 전체 메일
+settings-mailbox-gmail-detail = 보관할 때 라벨도 추가할 수 있습니다. 휴지통, 스팸, 보낸편지함, 임시보관함은 Gmail의 것을 사용합니다.
+settings-mailbox-missing = 선택한 폴더가 서버에 없어 기본값을 사용합니다.
+settings-mailbox-emptied = 비우면 이 폴더의 모든 메일이 영구 삭제됩니다.
+settings-mailbox-trash-title = “{ $folder }”을(를) 휴지통으로 사용하겠습니까?
+settings-mailbox-spam-title = “{ $folder }”을(를) 스팸으로 사용하겠습니까?
+settings-mailbox-use-trash = 휴지통으로 사용
+settings-mailbox-use-spam = 스팸으로 사용
 # The group title above signing in again.
 settings-account-sign-in = 로그인
 settings-account-change-servers = 서버 변경

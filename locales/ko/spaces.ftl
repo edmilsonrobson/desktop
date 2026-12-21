@@ -56,6 +56,8 @@ spaces-menu-icon = 아이콘
 spaces-menu-color = 색상
 spaces-menu-mute = 알림 끄기
 spaces-menu-unmute = 알림 켜기
+spaces-menu-badge-hide = 배지에서 숨기기
+spaces-menu-badge-show = 배지에 표시
 spaces-menu-delete = 스페이스 삭제…
 
 ## Names for screen readers
@@ -142,6 +144,7 @@ settings-spaces-count =
        *[other] 계정 { $n }개
     }
 settings-spaces-muted = 무음
+settings-spaces-off-badge = 배지에서 제외됨
 settings-spaces-empty = 계정을 여기로 드래그하세요.
 
 ## An account's page in Settings › Accounts

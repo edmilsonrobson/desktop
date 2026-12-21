@@ -57,6 +57,8 @@ spaces-menu-icon = Symbol
 spaces-menu-color = Farge
 spaces-menu-mute = Slå av varsler
 spaces-menu-unmute = Slå på varsler
+spaces-menu-badge-hide = Skjul fra merket
+spaces-menu-badge-show = Vis i merket
 spaces-menu-delete = Slett område…
 
 ## Names for screen readers
@@ -146,6 +148,7 @@ settings-spaces-count =
        *[other] { $n } kontoer
     }
 settings-spaces-muted = Dempet
+settings-spaces-off-badge = Ikke i merket
 settings-spaces-empty = Dra kontoer hit.
 
 ## An account's page in Settings › Accounts

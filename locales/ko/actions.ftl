@@ -103,6 +103,7 @@ actions-menu-original = 원본 보기
 actions-menu-forward-attachment = 첨부 파일로 전달
 actions-menu-print-conversation = 대화 프린트
 actions-menu-print = 프린트
+actions-menu-avatar-color = 아바타 색상
 actions-menu-block-name = { $name } 차단
 actions-menu-unblock-name = { $name } 차단 해제
 actions-menu-delete-message = 이 메시지 삭제

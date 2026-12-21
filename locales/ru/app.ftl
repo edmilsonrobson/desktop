@@ -235,10 +235,10 @@ app-contacts-count = { $n ->
 app-kept-through = Самое старое письмо: { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Заполнение: пока { $count } цепочка
-        [few] Заполнение: пока { $count } цепочки
-        [many] Заполнение: пока { $count } цепочек
-       *[other] Заполнение: пока { $count } цепочки
+        [one] Подсчёт почты: пока { $count } цепочка
+        [few] Подсчёт почты: пока { $count } цепочки
+        [many] Подсчёт почты: пока { $count } цепочек
+       *[other] Подсчёт почты: пока { $count } цепочки
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -252,11 +252,18 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Загрузка писем: осталась { $count } цепочка
-        [few] Загрузка писем: осталось { $count } цепочки
-        [many] Загрузка писем: осталось { $count } цепочек
-       *[other] Загрузка писем: осталось { $count } цепочки
+        [one] Загрузка почты: осталась { $count } цепочка
+        [few] Загрузка почты: осталось { $count } цепочки
+        [many] Загрузка почты: осталось { $count } цепочек
+       *[other] Загрузка почты: осталось { $count } цепочки
     }
+app-kept-paused-offline = Нет подключения к сети
+app-kept-paused-signed-out = Выполнен выход. Войдите снова, чтобы продолжить
+app-kept-paused-slow-down = Сервер попросил снизить скорость
+app-kept-paused-no-answer = Сервер не отвечает
+app-kept-paused-daily-limit = Достигнут дневной лимит загрузки
+app-kept-paused-retry = { $why }. Повтор в { $time }
+app-kept-paused-retry-day = { $why }. Повтор { $when }
 
 ## Where saved attachments go.
 

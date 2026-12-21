@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Meddela mig om ny e-post
 settings-mute-new-mail = Stäng av notiser om ny e-post
+settings-mute-spaces = Tysta områden
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Avstängt för Nimbra i { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Visa avsändarbilder
 settings-notification-buttons = Knappar i notiser
 settings-badge = Märke på appsymbolen
 settings-badge-counts = Antal i märket
+settings-badge-spaces = Områden i märket
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Namn
 settings-account-nickname-detail = Visas i sidofältet i stället för adressen. Skickas aldrig.
 settings-account-color = Färg
 settings-account-color-detail = Färgar det markerade i sidofältet medan det här kontot visas.
+settings-account-avatar-color = Avatarfärg
+settings-account-avatar-color-detail = Bakom dina initialer överallt där det inte finns något foto, även på din e-post.
+settings-mailbox-behaviors = Brevlådebeteenden
+settings-mailbox-behavior = Brevlådebeteende
+settings-mailbox-archive = Arkiv
+settings-mailbox-trash = Papperskorg
+settings-mailbox-spam = Skräppost
+settings-mailbox-sent = Skickat
+settings-mailbox-drafts = Utkast
+settings-mailbox-server = Serverns standard
+settings-mailbox-default = { $name } (standard)
+settings-mailbox-all-mail = All post
+settings-mailbox-gmail-detail = Arkivering kan också lägga till en etikett. Gmail behåller sin egen Papperskorg, Skräppost, Skickat och Utkast.
+settings-mailbox-missing = Den valda mappen finns inte längre på servern, så standarden används.
+settings-mailbox-emptied = Att tömma raderar allt i den här mappen för gott.
+settings-mailbox-trash-title = Använda ”{ $folder }” som Papperskorg?
+settings-mailbox-spam-title = Använda ”{ $folder }” som Skräppost?
+settings-mailbox-use-trash = Använd som Papperskorg
+settings-mailbox-use-spam = Använd som Skräppost
 # The group title above signing in again.
 settings-account-sign-in = Inloggning
 settings-account-change-servers = Ändra servrar

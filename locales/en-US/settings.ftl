@@ -453,6 +453,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Notify me about new mail
 settings-mute-new-mail = Mute new mail notifications
+settings-mute-spaces = Mute Spaces
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Turned off for Nimbra in { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -496,6 +497,7 @@ settings-notification-pictures = Show sender pictures
 settings-notification-buttons = Notification buttons
 settings-badge = Badge app icon
 settings-badge-counts = Badge counts
+settings-badge-spaces = Spaces on the badge
 
 # Settings › Privacy & Security
 
@@ -633,6 +635,26 @@ settings-account-nickname = Name
 settings-account-nickname-detail = Shown in the sidebar instead of the address. Never sent.
 settings-account-color = Color
 settings-account-color-detail = Tints what is selected in the sidebar while this account is shown.
+settings-account-avatar-color = Avatar color
+settings-account-avatar-color-detail = Behind your initials wherever there is no photo, on your mail too.
+settings-mailbox-behaviors = Mailbox behaviors
+settings-mailbox-behavior = Mailbox behavior
+settings-mailbox-archive = Archive
+settings-mailbox-trash = Trash
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Sent
+settings-mailbox-drafts = Drafts
+settings-mailbox-server = Server default
+settings-mailbox-default = { $name } (default)
+settings-mailbox-all-mail = All Mail
+settings-mailbox-gmail-detail = Archiving can also add a label. Gmail keeps its own Trash, Spam, Sent and Drafts.
+settings-mailbox-missing = The folder picked is gone from the server, so its default is used.
+settings-mailbox-emptied = Emptying it deletes everything in this folder for good.
+# Asked before a folder picked on an account's page becomes Trash or Spam.
+settings-mailbox-trash-title = Use “{ $folder }” as Trash?
+settings-mailbox-spam-title = Use “{ $folder }” as Spam?
+settings-mailbox-use-trash = Use as Trash
+settings-mailbox-use-spam = Use as Spam
 # The group title above signing in again.
 settings-account-sign-in = Sign-in
 settings-account-change-servers = Change servers

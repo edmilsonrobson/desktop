@@ -56,6 +56,8 @@ spaces-menu-icon = 圖像
 spaces-menu-color = 顏色
 spaces-menu-mute = 將通知設為靜音
 spaces-menu-unmute = 取消通知靜音
+spaces-menu-badge-hide = 從標記中隱藏
+spaces-menu-badge-show = 在標記中顯示
 spaces-menu-delete = 刪除空間…
 
 ## Names for screen readers
@@ -142,6 +144,7 @@ settings-spaces-count =
        *[other] { $n } 個帳號
     }
 settings-spaces-muted = 已靜音
+settings-spaces-off-badge = 不計入標記
 settings-spaces-empty = 將帳號拖到這裡。
 
 ## An account's page in Settings › Accounts

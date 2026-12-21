@@ -67,7 +67,7 @@ impl Nimbra {
         cx.spawn(async move |this, cx| {
             let read = within(cx.background_executor(), move || {
                 let raw = match client {
-                    Some(client) => client.download(&att.message_id, &att.attachment_id)?,
+                    Some(client) => super::reading::download_attachment(&*client, &att)?,
                     None => eml_files::attachment(&att.message_id, &att.attachment_id)
                         .ok_or_else(|| anyhow::anyhow!("the message is no longer open"))?,
                 };

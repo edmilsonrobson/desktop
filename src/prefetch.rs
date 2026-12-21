@@ -81,7 +81,8 @@ fn read() -> Option<Read> {
                 token.map(|token| {
                     crate::contacts::wrap(
                         gmail::Client::new(config, token, account.id.clone())
-                            .with_address(&account.email),
+                            .with_address(&account.email)
+                            .with_mailboxes(&account.mailboxes),
                         if account.email.contains('@') {
                             &account.email
                         } else {

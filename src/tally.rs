@@ -47,17 +47,18 @@ impl Tally {
 }
 
 /// What `change` to a thread does to its account's counts: (label id, unread, total), each
-/// +1 or -1. `inbox`: it is in the inbox now (before the change). `folders`: the account is
-/// on its own servers (IMAP, JMAP), where archiving moves a thread out of its folders; on
-/// Gmail it keeps its labels.
+/// +1 or -1. `messages`: each of its messages' own labels, when known, for Drafts
+/// (`drafts`). `inbox`: it is in the inbox now (before the change). `folders`: the account
+/// is on its own servers (IMAP, JMAP), where archiving moves a thread out of its folders;
+/// on Gmail it keeps its labels.
 pub fn moves(
     labels: &[String],
+    messages: &[Vec<String>],
     unread: bool,
     inbox: bool,
     folders: bool,
     change: Change,
 ) -> Vec<(String, i32, i32)> {
-    let draft = labels.iter().any(|l| l == "DRAFT");
     let spam = labels.iter().any(|l| l == "SPAM");
     let away = spam || labels.iter().any(|l| l == "TRASH");
     let mut moves = Vec::new();
@@ -112,13 +113,45 @@ pub fn moves(
         Change::MarkUnread if !unread && spam => moves.push(spam_unread(1)),
         _ => {}
     }
-    // Drafts counts every thread: in Trash or Spam it is not there.
-    match change {
-        Change::Trash | Change::Spam if draft => moves.push(("DRAFT".to_string(), 0, -1)),
-        Change::Untrash | Change::NotSpam if draft => moves.push(("DRAFT".to_string(), 0, 1)),
-        _ => {}
+    // Drafts counts every thread with a draft out of Trash and Spam.
+    let drafts = drafts(labels, messages, change);
+    if drafts != 0 {
+        moves.push(("DRAFT".to_string(), 0, drafts));
     }
     moves
+}
+
+/// What `change` to a thread does to Drafts' count: -1, 0 or +1. Drafts counts a thread
+/// while one of its messages is a draft in neither Trash nor Spam (`in_drafts`), as the
+/// server lists it, so a draft deleted before is not taken off again with its conversation.
+/// Out of Trash (or Spam) every message of the thread comes back, a draft deleted before
+/// too. Without its messages' labels (`messages` empty), the thread's decide: a draft goes
+/// out with Trash and Spam and comes back with Restore and Not spam.
+pub fn drafts(labels: &[String], messages: &[Vec<String>], change: Change) -> i32 {
+    if messages.is_empty() {
+        let draft = labels.iter().any(|l| l == "DRAFT");
+        return match change {
+            Change::Trash | Change::Spam if draft => -1,
+            Change::Untrash | Change::NotSpam if draft => 1,
+            _ => 0,
+        };
+    }
+    let before = in_drafts(messages, &["TRASH", "SPAM"]);
+    let after = match change {
+        Change::Trash | Change::Spam => false,
+        Change::Untrash => in_drafts(messages, &["SPAM"]),
+        Change::NotSpam => in_drafts(messages, &["TRASH"]),
+        _ => before,
+    };
+    i32::from(after) - i32::from(before)
+}
+
+/// Whether one of a thread's messages (`messages`, each one's labels) is a draft with
+/// none of `away`: `["TRASH", "SPAM"]` for whether Drafts lists the thread.
+pub fn in_drafts(messages: &[Vec<String>], away: &[&str]) -> bool {
+    messages.iter().any(|labels| {
+        labels.iter().any(|l| l == "DRAFT") && !labels.iter().any(|l| away.contains(&l.as_str()))
+    })
 }
 
 /// What `change` to a thread does to its account's unread outside the inbox (the badge's
@@ -238,12 +271,19 @@ impl Kept {
     }
 }
 
-/// Moves one count, never below zero. A count not known yet stays unknown.
-pub fn shift(counts: &mut Counts, label: &str, unread: i32, total: i32) {
-    if let Some((u, t)) = counts.get_mut(label) {
-        *u = u.saturating_add_signed(unread);
-        *t = t.saturating_add_signed(total);
-    }
+/// Moves one count, never below zero. A count not known yet stays unknown. What it moved
+/// by, (unread, total): less than asked at zero, nothing for a count not known, so that
+/// Undo takes back no more than this put in (`Nimbra::recount`).
+pub fn shift(counts: &mut Counts, label: &str, unread: i32, total: i32) -> (i32, i32) {
+    let Some((u, t)) = counts.get_mut(label) else {
+        return (0, 0);
+    };
+    let moved = |count: &mut u32, by: i32| {
+        let was = *count;
+        *count = count.saturating_add_signed(by);
+        i32::try_from(i64::from(*count) - i64::from(was)).unwrap_or(by)
+    };
+    (moved(u, unread), moved(t, total))
 }
 
 /// A mailbox listed whole, counted from its rows: every row for Drafts (`total`), else the
@@ -300,28 +340,65 @@ mod tests {
     }
 
     #[test]
-    fn trashing_a_draft_takes_it_off_drafts_and_undo_puts_it_back() {
+    fn trashing_a_draft_takes_it_off_drafts_and_undo_puts_back_only_what_it_took() {
         let draft = labels(&["DRAFT"]);
-        let out = moves(&draft, false, false, false, Change::Trash);
+        let out = moves(&draft, &[], false, false, false, Change::Trash);
         assert_eq!(out, vec![("DRAFT".to_string(), 0, -1)]);
-        let back = moves(&draft, false, false, false, Change::Untrash);
+        let back = moves(&draft, &[], false, false, false, Change::Untrash);
         assert_eq!(back, vec![("DRAFT".to_string(), 0, 1)]);
         let mut counts = Counts::from([("DRAFT".to_string(), (0, 2))]);
         for _ in 0..2 {
-            for (label, u, t) in &out {
-                shift(&mut counts, label, *u, *t);
-            }
+            assert_eq!(shift(&mut counts, "DRAFT", 0, -1), (0, -1));
         }
         assert_eq!(counts["DRAFT"], (0, 0));
-        // Never below zero.
-        for (label, u, t) in &out {
-            shift(&mut counts, label, *u, *t);
-        }
+        // Never below zero: at zero, nothing moved, so Undo puts nothing back.
+        let moved = shift(&mut counts, "DRAFT", 0, -1);
+        assert_eq!(moved, (0, 0));
+        shift(&mut counts, "DRAFT", -moved.0, -moved.1);
         assert_eq!(counts["DRAFT"], (0, 0));
-        for (label, u, t) in &back {
-            shift(&mut counts, label, *u, *t);
-        }
+        // Moved down from one: Undo puts it back.
+        counts.insert("DRAFT".into(), (0, 1));
+        let moved = shift(&mut counts, "DRAFT", 0, -1);
+        assert_eq!(counts["DRAFT"], (0, 0));
+        shift(&mut counts, "DRAFT", -moved.0, -moved.1);
         assert_eq!(counts["DRAFT"], (0, 1));
+    }
+
+    #[test]
+    fn drafts_counts_a_thread_by_its_messages_so_a_draft_deleted_before_is_not_taken_off_again() {
+        let thread = labels(&["INBOX", "DRAFT", "TRASH"]);
+        let draft = |of: &[Vec<String>], change| drafts(&thread, of, change);
+        // A reply's draft deleted before, the conversation in the inbox: not in Drafts.
+        let deleted = [labels(&["INBOX"]), labels(&["DRAFT", "TRASH"])];
+        assert!(!in_drafts(&deleted, &["TRASH", "SPAM"]));
+        assert_eq!(draft(&deleted, Change::Trash), 0);
+        assert_eq!(draft(&deleted, Change::Spam), 0);
+        assert!(
+            !moves(&thread, &deleted, false, true, false, Change::Trash)
+                .iter()
+                .any(|(l, _, _)| l == "DRAFT")
+        );
+        // Marked not spam, it stays in Trash.
+        let spam = [labels(&["SPAM"]), labels(&["DRAFT", "TRASH", "SPAM"])];
+        assert_eq!(draft(&spam, Change::NotSpam), 0);
+        // A draft not deleted goes with its conversation, and comes back with it.
+        let live = [labels(&["INBOX"]), labels(&["DRAFT"])];
+        assert_eq!(draft(&live, Change::Trash), -1);
+        assert_eq!(draft(&live, Change::Spam), -1);
+        let binned = [labels(&["TRASH"]), labels(&["DRAFT", "TRASH"])];
+        assert_eq!(draft(&binned, Change::Untrash), 1);
+        let spammed = [labels(&["SPAM"]), labels(&["DRAFT", "SPAM"])];
+        assert_eq!(draft(&spammed, Change::NotSpam), 1);
+        // Restored from Trash, a draft still in Spam stays out of Drafts.
+        let both = [labels(&["TRASH"]), labels(&["DRAFT", "SPAM"])];
+        assert_eq!(draft(&both, Change::Untrash), 0);
+        // Nothing else moves Drafts.
+        for change in [Change::Archive, Change::MarkRead, Change::Star] {
+            assert_eq!(draft(&live, change), 0);
+        }
+        // Without its messages' labels, the thread's decide, as before.
+        assert_eq!(drafts(&thread, &[], Change::Trash), -1);
+        assert_eq!(drafts(&thread, &[], Change::Untrash), 1);
     }
 
     #[test]
@@ -332,12 +409,12 @@ mod tests {
             moves.iter().any(|(l, u, _)| l == want.0 && *u == want.1)
         };
         // Marked spam from the inbox: out of the inbox and its labels, into Spam.
-        let out = moves(&inbox, true, true, false, Change::Spam);
+        let out = moves(&inbox, &[], true, true, false, Change::Spam);
         assert!(has(&out, ("INBOX", -1)) && has(&out, ("Label_7", -1)));
         assert!(has(&out, ("SPAM", 1)));
         // A read one moves nothing in Spam.
         assert!(!has(
-            &moves(&inbox, false, true, false, Change::Spam),
+            &moves(&inbox, &[], false, true, false, Change::Spam),
             ("SPAM", 1)
         ));
         // Not spam, deleted or archived from there, read or unread there.
@@ -348,23 +425,23 @@ mod tests {
             Change::MarkRead,
         ] {
             assert_eq!(
-                moves(&spam, true, false, false, change),
+                moves(&spam, &[], true, false, false, change),
                 [("SPAM".to_string(), -1, 0)]
             );
         }
         assert_eq!(
-            moves(&spam, false, false, false, Change::MarkUnread),
+            moves(&spam, &[], false, false, false, Change::MarkUnread),
             [("SPAM".to_string(), 1, 0)]
         );
         // Starring there changes no count.
-        assert!(moves(&spam, true, false, false, Change::Star).is_empty());
+        assert!(moves(&spam, &[], true, false, false, Change::Star).is_empty());
     }
 
     #[test]
     fn an_unread_inbox_thread_leaving_takes_the_inbox_and_its_tab_down() {
         let ids = labels(&["INBOX", "UNREAD", "CATEGORY_UPDATES", "Label_7"]);
         // On Gmail an archived thread keeps its label, still unread there.
-        let out = moves(&ids, true, true, false, Change::Archive);
+        let out = moves(&ids, &[], true, true, false, Change::Archive);
         assert_eq!(
             out,
             vec![
@@ -373,22 +450,28 @@ mod tests {
             ]
         );
         // Undo is the same, the other way.
-        let back = moves(&ids, true, true, false, Change::Unarchive);
+        let back = moves(&ids, &[], true, true, false, Change::Unarchive);
         assert!(
             back.iter()
                 .zip(&out)
                 .all(|(b, o)| b.0 == o.0 && b.1 == -o.1)
         );
         // Read already: no unread count moves.
-        assert!(moves(&ids, false, true, false, Change::Archive).is_empty());
+        assert!(moves(&ids, &[], false, true, false, Change::Archive).is_empty());
         // Deleted: out of the inbox, its tab and its label.
-        assert_eq!(moves(&ids, true, true, false, Change::Trash).len(), 3);
+        assert_eq!(moves(&ids, &[], true, true, false, Change::Trash).len(), 3);
         // Marking read and unread.
-        assert_eq!(moves(&ids, true, true, false, Change::MarkRead).len(), 3);
-        assert!(moves(&ids, false, true, false, Change::MarkRead).is_empty());
-        assert_eq!(moves(&ids, false, true, false, Change::MarkUnread)[0].1, 1);
+        assert_eq!(
+            moves(&ids, &[], true, true, false, Change::MarkRead).len(),
+            3
+        );
+        assert!(moves(&ids, &[], false, true, false, Change::MarkRead).is_empty());
+        assert_eq!(
+            moves(&ids, &[], false, true, false, Change::MarkUnread)[0].1,
+            1
+        );
         // Starring changes no count.
-        assert!(moves(&ids, true, true, false, Change::Star).is_empty());
+        assert!(moves(&ids, &[], true, true, false, Change::Star).is_empty());
     }
 
     #[test]
@@ -397,29 +480,41 @@ mod tests {
         for folders in [false, true] {
             // Read or unread out of the inbox: the label's count moves, Sent has none.
             assert_eq!(
-                moves(&ids, true, false, folders, Change::MarkRead),
+                moves(&ids, &[], true, false, folders, Change::MarkRead),
                 [("Receipts".to_string(), -1, 0)]
             );
             assert_eq!(
-                moves(&ids, false, false, folders, Change::MarkUnread)[0].1,
+                moves(&ids, &[], false, false, folders, Change::MarkUnread)[0].1,
                 1
             );
-            assert!(moves(&ids, false, false, folders, Change::MarkRead).is_empty());
+            assert!(moves(&ids, &[], false, false, folders, Change::MarkRead).is_empty());
             // Deleted, and back from Trash.
-            assert_eq!(moves(&ids, true, false, folders, Change::Trash)[0].1, -1);
+            assert_eq!(
+                moves(&ids, &[], true, false, folders, Change::Trash)[0].1,
+                -1
+            );
             let binned = labels(&["Receipts", "TRASH"]);
             assert_eq!(
-                moves(&binned, true, false, folders, Change::Untrash)[0].1,
+                moves(&binned, &[], true, false, folders, Change::Untrash)[0].1,
                 1
             );
         }
         // Archived: Gmail keeps the label; one-folder servers move it out of the folder.
-        assert!(moves(&ids, true, false, false, Change::Archive).is_empty());
-        assert_eq!(moves(&ids, true, false, true, Change::Archive)[0].1, -1);
+        assert!(moves(&ids, &[], true, false, false, Change::Archive).is_empty());
+        assert_eq!(
+            moves(&ids, &[], true, false, true, Change::Archive)[0].1,
+            -1
+        );
         // In the inbox, the inbox and its folders move once each.
         let inbox = labels(&["INBOX", "Receipts"]);
-        assert_eq!(moves(&inbox, true, true, true, Change::MarkRead).len(), 2);
-        assert_eq!(moves(&inbox, true, true, false, Change::MarkRead).len(), 2);
+        assert_eq!(
+            moves(&inbox, &[], true, true, true, Change::MarkRead).len(),
+            2
+        );
+        assert_eq!(
+            moves(&inbox, &[], true, true, false, Change::MarkRead).len(),
+            2
+        );
     }
 
     #[test]
@@ -427,11 +522,11 @@ mod tests {
         let shared = labels(&["SHARED", "S1"]);
         // Its folder's count moves as a folder's does; the mark has none.
         assert_eq!(
-            moves(&shared, true, false, true, Change::MarkRead),
+            moves(&shared, &[], true, false, true, Change::MarkRead),
             [("S1".to_string(), -1, 0)]
         );
         assert_eq!(
-            moves(&shared, true, false, true, Change::Archive),
+            moves(&shared, &[], true, false, true, Change::Archive),
             [("S1".to_string(), -1, 0)]
         );
         // The badge never counts it.
@@ -534,7 +629,7 @@ mod tests {
     #[test]
     fn an_unknown_count_stays_unknown() {
         let mut counts = Counts::new();
-        shift(&mut counts, "DRAFT", 0, -1);
+        assert_eq!(shift(&mut counts, "DRAFT", 0, -1), (0, 0));
         assert!(counts.is_empty());
     }
 

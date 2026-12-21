@@ -441,6 +441,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Notifică-mă despre mesajele noi
 settings-mute-new-mail = Dezactivează notificările pentru mesaje noi
+settings-mute-spaces = Spații fără sunet
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Dezactivat pentru Nimbra în { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -483,6 +484,7 @@ settings-notification-pictures = Afișează pozele expeditorilor
 settings-notification-buttons = Butoanele notificărilor
 settings-badge = Insignă pe pictograma aplicației
 settings-badge-counts = Numărul din insignă
+settings-badge-spaces = Spații în insignă
 
 # Settings › Privacy & Security
 
@@ -625,6 +627,25 @@ settings-account-nickname = Nume
 settings-account-nickname-detail = Apare în bara laterală în locul adresei. Nu este trimis niciodată.
 settings-account-color = Culoare
 settings-account-color-detail = Colorează selecția din bara laterală cât timp este afișat acest cont.
+settings-account-avatar-color = Culoarea avatarului
+settings-account-avatar-color-detail = În spatele inițialelor tale oriunde nu există o fotografie, inclusiv în e-mailurile tale.
+settings-mailbox-behaviors = Comportamentul căsuțelor
+settings-mailbox-behavior = Comportamentul căsuței
+settings-mailbox-archive = Arhivă
+settings-mailbox-trash = Coș de gunoi
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Trimise
+settings-mailbox-drafts = Ciorne
+settings-mailbox-server = Implicit al serverului
+settings-mailbox-default = { $name } (implicit)
+settings-mailbox-all-mail = Toate mesajele
+settings-mailbox-gmail-detail = Arhivarea poate adăuga și o etichetă. Gmail își păstrează propriile Coș, Spam, Trimise și Ciorne.
+settings-mailbox-missing = Dosarul ales nu mai este pe server, așa că se folosește cel implicit.
+settings-mailbox-emptied = Golirea șterge definitiv tot ce este în acest dosar.
+settings-mailbox-trash-title = Folosiți „{ $folder }” ca Coș de gunoi?
+settings-mailbox-spam-title = Folosiți „{ $folder }” ca Spam?
+settings-mailbox-use-trash = Folosiți ca Coș de gunoi
+settings-mailbox-use-spam = Folosiți ca Spam
 # The group title above signing in again.
 settings-account-sign-in = Conectare
 settings-account-change-servers = Schimbați serverele

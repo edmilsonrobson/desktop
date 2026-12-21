@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Notificar novo e-mail
 settings-mute-new-mail = Silenciar notificações de novas mensagens
+settings-mute-spaces = Silenciar espaços
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Desativadas para o Nimbra em { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Mostrar imagens dos remetentes
 settings-notification-buttons = Botões das notificações
 settings-badge = Indicador no ícone da app
 settings-badge-counts = Contagem do indicador
+settings-badge-spaces = Espaços no indicador
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Nome
 settings-account-nickname-detail = Mostrado na barra lateral em vez do endereço. Nunca é enviado.
 settings-account-color = Cor
 settings-account-color-detail = Dá cor ao que está selecionado na barra lateral enquanto esta conta é mostrada.
+settings-account-avatar-color = Cor do avatar
+settings-account-avatar-color-detail = Atrás das suas iniciais onde não houver fotografia, também nos seus e-mails.
+settings-mailbox-behaviors = Comportamento das caixas
+settings-mailbox-behavior = Comportamento da caixa
+settings-mailbox-archive = Arquivo
+settings-mailbox-trash = Lixo
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Enviados
+settings-mailbox-drafts = Rascunhos
+settings-mailbox-server = Predefinição do servidor
+settings-mailbox-default = { $name } (predefinição)
+settings-mailbox-all-mail = Todo o correio
+settings-mailbox-gmail-detail = Arquivar também pode adicionar uma etiqueta. O Gmail mantém o seu próprio Lixo, Spam, Enviados e Rascunhos.
+settings-mailbox-missing = A pasta escolhida já não está no servidor, por isso é usada a predefinição.
+settings-mailbox-emptied = Esvaziar elimina para sempre tudo nesta pasta.
+settings-mailbox-trash-title = Usar “{ $folder }” como Lixo?
+settings-mailbox-spam-title = Usar “{ $folder }” como Spam?
+settings-mailbox-use-trash = Usar como Lixo
+settings-mailbox-use-spam = Usar como Spam
 # The group title above signing in again.
 settings-account-sign-in = Início de sessão
 settings-account-change-servers = Alterar servidores

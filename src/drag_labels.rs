@@ -14,7 +14,7 @@ const EDGE: f32 = 1. / 3.;
 
 /// How long a label is held over the middle of another before it would go inside: a quick
 /// drag and drop only reorders, so a near miss never renames anything on the server.
-const HOLD: Duration = Duration::from_millis(400);
+pub(super) const HOLD: Duration = Duration::from_millis(400);
 
 /// Longer than a frame apart: the pointer has left the row since, and its hold starts over.
 const HOLD_GAP: Duration = Duration::from_millis(150);

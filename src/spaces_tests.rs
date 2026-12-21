@@ -772,10 +772,19 @@ fn the_space_menu_takes_the_arrows_return_and_escape() {
             .icon
             .clone();
         assert_eq!(icon.as_deref(), Some(spaces::ICONS[0]));
-        // ↑ from nothing is the last row (Delete); ↑ again Mute; Return mutes and closes.
+        // ↑ from nothing is the last row (Delete); ↑ again Hide from badge; Return keeps it
+        // off the badge and closes.
         n.open_space_menu(home.clone(), (40., 600.), cx);
         n.space_menu_key(&key("up"), cx);
         n.space_menu_key(&key("up"), cx);
+        n.space_menu_key(&key("enter"), cx);
+        assert!(n.settings.unbadged_spaces.contains(&home));
+        assert!(n.space_menu.is_none());
+        // ↑ once more is Mute; Return mutes.
+        n.open_space_menu(home.clone(), (40., 600.), cx);
+        for k in ["up", "up", "up"] {
+            n.space_menu_key(&key(k), cx);
+        }
         n.space_menu_key(&key("enter"), cx);
         assert!(n.settings.muted_spaces.contains(&home));
         assert!(n.space_menu.is_none());
@@ -945,6 +954,38 @@ fn the_badge_leaves_out_muted_accounts_and_spaces() {
         let every = n.badge_count();
         n.settings.muted_accounts.insert(ids[2].clone());
         assert_eq!(n.badge_count(), every - 5 - 7);
+    });
+}
+
+#[test]
+fn a_space_kept_off_the_badge_still_notifies() {
+    let mut app = gpui::TestAppContext::single();
+    let (_one, ids, nimbra, cx, work, home) = launched_in_spaces(&mut app);
+    nimbra.update(cx, |n, cx| {
+        n.settings.notifications = true;
+        n.settings.badge_count = crate::settings::BadgeCount::Inbox;
+        n.account_unread.insert(ids[1].clone(), 3);
+        n.account_unread.insert(ids[2].clone(), 5);
+        let all = n.badge_count();
+        // Off the badge: its unread is left out, its new mail still told about.
+        n.toggle_space_badge(&home, cx);
+        assert!(n.settings.unbadged_spaces.contains(&home));
+        assert_eq!(n.badge_count(), all - 5);
+        assert!(n.settings.notifies_account(&ids[2]));
+        assert_eq!(n.inbox_unread_of(&ids[2]), 5);
+        // Muted as well, then unmuted: still off the badge until shown on it again.
+        n.toggle_space_muted(&home, cx);
+        assert_eq!(n.badge_count(), all - 5);
+        n.toggle_space_muted(&home, cx);
+        assert_eq!(n.badge_count(), all - 5);
+        n.toggle_space_badge(&home, cx);
+        assert_eq!(n.badge_count(), all);
+        // The Space shown off the badge: the account shown is left out too.
+        n.toggle_space_badge(&work, cx);
+        assert_eq!(n.badge_count(), 5);
+        // Deleting it lets it go.
+        n.delete_space(&work, cx);
+        assert!(n.settings.unbadged_spaces.is_empty());
     });
 }
 

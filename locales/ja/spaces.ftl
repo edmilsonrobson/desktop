@@ -56,6 +56,8 @@ spaces-menu-icon = アイコン
 spaces-menu-color = カラー
 spaces-menu-mute = 通知をミュート
 spaces-menu-unmute = 通知のミュートを解除
+spaces-menu-badge-hide = バッジから除外
+spaces-menu-badge-show = バッジに表示
 spaces-menu-delete = スペースを削除…
 
 ## Names for screen readers
@@ -142,6 +144,7 @@ settings-spaces-count =
        *[other] { $n }個のアカウント
     }
 settings-spaces-muted = ミュート中
+settings-spaces-off-badge = バッジに含めない
 settings-spaces-empty = ここにアカウントをドラッグ
 
 ## An account's page in Settings › Accounts

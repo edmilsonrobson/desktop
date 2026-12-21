@@ -224,9 +224,9 @@ app-contacts-count = { $n ->
 app-kept-through = Păstrate până în { $date }
 # { $n } is the count, for the plural; { $count } is the same count as shown ("4,120").
 app-kept-filling = { $n ->
-        [one] Se completează: { $count } conversație până acum
-        [few] Se completează: { $count } conversații până acum
-       *[other] Se completează: { $count } de conversații până acum
+        [one] Se numără e-mailurile: { $count } conversație până acum
+        [few] Se numără e-mailurile: { $count } conversații până acum
+       *[other] Se numără e-mailurile: { $count } de conversații până acum
     }
 # With conversations off, after the conversations: their messages one by one, listed
 # before they download. { $n } is the count, for the plural; { $count } is the same
@@ -239,10 +239,17 @@ app-kept-listing-messages = { $n ->
 # After the conversations, their messages: how many conversations still wait for theirs.
 # { $n } is the count, for the plural; { $count } is the same count as shown ("1,250").
 app-kept-downloading = { $n ->
-        [one] Se descarcă mesajele: a mai rămas { $count } conversație
-        [few] Se descarcă mesajele: au mai rămas { $count } conversații
-       *[other] Se descarcă mesajele: au mai rămas { $count } de conversații
+        [one] Se descarcă e-mailurile: a mai rămas { $count } conversație
+        [few] Se descarcă e-mailurile: au mai rămas { $count } conversații
+       *[other] Se descarcă e-mailurile: au mai rămas { $count } de conversații
     }
+app-kept-paused-offline = Sunteți offline
+app-kept-paused-signed-out = Deconectat. Conectați-vă din nou pentru a continua
+app-kept-paused-slow-down = Serverul a cerut încetinirea
+app-kept-paused-no-answer = Serverul nu răspunde
+app-kept-paused-daily-limit = Limita zilnică de descărcare a fost atinsă
+app-kept-paused-retry = { $why }. Nouă încercare la { $time }
+app-kept-paused-retry-day = { $why }. Nouă încercare { $when }
 
 ## Where saved attachments go.
 

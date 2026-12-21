@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use super::PhotoAnswer;
 use super::settings_keys::{
-    FocusNext, FocusPrev, IntoPage, Keyed, ListChoose, ListDown, ListUp, MoveDown, MoveUp,
-    OptionNext, OptionPrev, PageNext, PagePrev, ShowPage, Stops,
+    FocusNext, FocusPrev, FocusSearch, IntoPage, Keyed, ListChoose, ListDown, ListUp, MoveDown,
+    MoveUp, OptionNext, OptionPrev, PageNext, PagePrev, ShowPage, Stops,
 };
 use super::*;
 use crate::list_look::{Density, ListLook, Separation, ZeroLook};
@@ -199,20 +199,25 @@ impl Tab {
     ];
 
     fn label(self) -> SharedString {
+        crate::i18n::lookup(self.key(), None)
+    }
+
+    /// The message that names it, which search also reads in English.
+    fn key(self) -> &'static str {
         match self {
-            Tab::General => t!("settings-tab-general"),
-            Tab::Accounts => t!("settings-tab-accounts"),
-            Tab::Appearance => t!("settings-tab-appearance"),
-            Tab::Reading => t!("settings-tab-reading"),
-            Tab::Composing => t!("settings-tab-composing"),
-            Tab::Notifications => t!("settings-tab-notifications"),
-            Tab::Privacy => t!("settings-tab-privacy"),
-            Tab::Assistants => t!("settings-tab-assistants"),
-            Tab::Ai => t!("settings-tab-ai"),
-            Tab::Spaces => t!("settings-tab-spaces"),
-            Tab::Shortcuts => t!("settings-tab-shortcuts"),
-            Tab::About => t!("settings-tab-about"),
-            Tab::Diagnostics => t!("settings-tab-diagnostics"),
+            Tab::General => "settings-tab-general",
+            Tab::Accounts => "settings-tab-accounts",
+            Tab::Appearance => "settings-tab-appearance",
+            Tab::Reading => "settings-tab-reading",
+            Tab::Composing => "settings-tab-composing",
+            Tab::Notifications => "settings-tab-notifications",
+            Tab::Privacy => "settings-tab-privacy",
+            Tab::Assistants => "settings-tab-assistants",
+            Tab::Ai => "settings-tab-ai",
+            Tab::Spaces => "settings-tab-spaces",
+            Tab::Shortcuts => "settings-tab-shortcuts",
+            Tab::About => "settings-tab-about",
+            Tab::Diagnostics => "settings-tab-diagnostics",
         }
     }
 
@@ -252,6 +257,16 @@ pub(super) struct SettingsWindow {
     /// Settings › Accounts › Check for JMAP, by account id: asked only when the user
     /// presses it, never on opening the tab.
     jmap_checks: std::collections::HashMap<String, JmapCheck>,
+    /// Account › Mailboxes: the connections asked for their folders, so the page can
+    /// name the one doing each job before the account has listed them itself.
+    mailboxes_listed: std::cell::RefCell<std::collections::HashSet<usize>>,
+    /// The server's own folder for each job, by account and job, as last seen: named still
+    /// while a change settles, so the row does not blink to "Server default".
+    mailbox_defaults: std::cell::RefCell<
+        std::collections::HashMap<(String, nimbra_core::mail::Role), mail::Label>,
+    >,
+    /// Account › Mailboxes: a folder picked for Trash or Spam, asking first in a dialog.
+    confirm_mailbox: Option<MailboxPick>,
     /// The language the window's title is in: picking another in General retitles it.
     titled_in: crate::i18n::Language,
     tab: Tab,
@@ -280,6 +295,8 @@ pub(super) struct SettingsWindow {
     space_drop: Option<(String, String)>,
     /// The chips for the next list opened (`open_list`): the account page's Spaces.
     list_chips: Vec<crate::settings::Space>,
+    /// The folder tree for the next list opened (`open_list`, `choice_tree`).
+    list_tree: Option<Vec<OptionTree>>,
     /// The account page's Name field (`AccountRef::nickname`), and whose it holds.
     nickname: Entity<TextInput>,
     nickname_for: Option<String>,
@@ -441,10 +458,15 @@ pub(super) struct SettingsWindow {
     dialog_return: Option<FocusHandle>,
     /// Every control's keyboard focus, and the content's scroll (`settings_keys`).
     stops: Stops,
+    /// The search field above the sections, and the settings its query finds.
     sidebar_search: Entity<TextInput>,
     search_hits: Vec<&'static SettingMeta>,
-    search_at: usize,
+    /// The result ↑ and ↓ moved to, or `None` while the field itself is the place.
+    search_at: Option<usize>,
     search_scroll: gpui::ScrollHandle,
+    /// The control a result chosen with the keyboard focused. Return still held down from
+    /// choosing it repeats on that control, and is kept from pressing it (`held_on_jump`).
+    search_jump: Option<FocusHandle>,
     /// The sections' focus: on the section shown, ↑ and ↓ going through them.
     sidebar_focus: FocusHandle,
     /// A segmented choice that just changed: the option it slides from, when, and a
@@ -494,6 +516,38 @@ fn edit_account_target(n: &Nimbra) -> gpui::ElementId {
 
 fn has_account(n: &Nimbra) -> bool {
     n.settings.on_accounts().next().is_some()
+}
+
+/// Gmail, signed in with Google or over IMAP: its folders are labels, so an account's page
+/// offers only Archive among the mailbox behaviors (`mailboxes_group`).
+fn is_gmail(account: &crate::settings::AccountRef) -> bool {
+    account.kind() == AccountKind::Gmail || account.servers.as_ref().is_some_and(|s| s.is_gmail())
+}
+
+/// The first enabled account that isn't Gmail, the current one first: the account whose
+/// page has Trash, Spam, Sent and Drafts.
+fn folder_account_index(n: &Nimbra) -> Option<usize> {
+    n.settings
+        .accounts
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| !n.settings.off_accounts.contains(&a.id) && !is_gmail(a))
+        .min_by_key(|(_, a)| a.id != n.account_id)
+        .map(|(index, _)| index)
+}
+
+/// Search's way to the account whose page has a folder-only mailbox behavior.
+fn folder_account_target(n: &Nimbra) -> gpui::ElementId {
+    ("edit-account", folder_account_index(n).unwrap_or(0)).into()
+}
+
+fn has_folder_account(n: &Nimbra) -> bool {
+    folder_account_index(n).is_some()
+}
+
+/// With Spaces on and at least one Space: the Spaces groups under Notifications.
+fn has_spaces(n: &Nimbra) -> bool {
+    n.settings.spaces_on() && !n.settings.spaces.is_empty()
 }
 
 fn can_import_signature(n: &Nimbra, account: &str, html: &str) -> bool {
@@ -649,14 +703,17 @@ impl SettingsWindow {
             text_slider: Default::default(),
             owner,
             jmap_checks: Default::default(),
+            mailboxes_listed: Default::default(),
+            mailbox_defaults: Default::default(),
+            confirm_mailbox: None,
             // A screenshot state opens on its own section (`SCREENS`); otherwise General.
             tab: screen_tab(&screen).unwrap_or(Tab::General),
             // The screenshot of a key being typed holds the keyboard, as a click would.
             pending_focus: match screen.as_str() {
                 "settings-shortcuts-record" => Some(record_focus.clone()),
                 "settings-shortcuts-reset" => Some(dialog_focus.clone()),
-                // Start typing immediately, or Tab to the sections.
-                _ => Some(sidebar_search.read(cx).focus_handle(cx)),
+                // The keyboard starts in the sections; ⌘F or Ctrl+F goes to the search.
+                _ => Some(sidebar_focus.clone()),
             },
             sig_account: None,
             sig_pick,
@@ -669,6 +726,7 @@ impl SettingsWindow {
             confirm_space_delete: None,
             space_drop: None,
             list_chips: Vec::new(),
+            list_tree: None,
             nickname,
             nickname_for: None,
             sig_source: None,
@@ -735,8 +793,9 @@ impl SettingsWindow {
             stops: Stops::new(),
             sidebar_search,
             search_hits: Vec::new(),
-            search_at: 0,
+            search_at: None,
             search_scroll: gpui::ScrollHandle::new(),
+            search_jump: None,
             sidebar_focus,
             slides: std::collections::HashMap::new(),
             mail_app: None,
@@ -1083,6 +1142,20 @@ impl SettingsWindow {
             .ok();
         })
         .detach();
+    }
+
+    /// The window came forward: senders may have been blocked or unblocked in the main
+    /// window, and mail kept or cleared there, so both are read again. What is on screen
+    /// stays until the new answers are in: on Linux the pointer passing over the window
+    /// brings it forward, and emptying them each time made Privacy & Security's rows blink
+    /// in and out.
+    fn came_forward(&mut self, cx: &mut Context<Self>) {
+        if self.blocked.is_some() {
+            self.read_blocked(cx);
+        }
+        if self.usage.is_some() {
+            self.read_usage(cx);
+        }
     }
 
     /// Drops the measure, and any still running, so the next look measures again.
@@ -1501,11 +1574,7 @@ impl Render for SettingsWindow {
                     #[cfg(target_os = "macos")]
                     crate::notify::refresh_settings();
                     this.read_mail_app(cx);
-                    // Senders may have been blocked or unblocked in the main window, and
-                    // mail kept or cleared there.
-                    this.blocked = None;
-                    this.forget_usage();
-                    cx.notify();
+                    this.came_forward(cx);
                 } else {
                     // Gone to the back while a key was being typed: the app's keys were let
                     // go for it (`start_record`), and the window in front needs them.
@@ -1537,15 +1606,18 @@ impl Render for SettingsWindow {
         // The pane beside the sections (210), at most 680 wide, inside its padding (40 a
         // side), then inside a card's border (1 a side) and a row's padding (16 a side).
         let width = from_screen(crate::csd::content_size(window).width);
-        // Default focus alone shouldn't replace an open page when the window narrows.
+        // Default focus alone shouldn't replace an open page when the window narrows: from
+        // the sections or the search field, the page keeps its place unless a query or a
+        // window just opened on General asks for the sections.
         let single = width < SECTIONS_W + PAGE_MIN;
         if single
             && !self.single
-            && self
-                .sidebar_search
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
+            && (self.sidebar_focus.is_focused(window)
+                || self
+                    .sidebar_search
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window))
         {
             if (opening && tab == Tab::General) || !self.sidebar_search.read(cx).text().is_empty() {
                 self.listing = true;
@@ -1600,6 +1672,7 @@ impl Render for SettingsWindow {
             .remove_dialog(&t, cx)
             .or_else(|| self.delete_dialog(&t, cx))
             .or_else(|| self.space_delete_dialog(&t, cx))
+            .or_else(|| self.mailbox_dialog(&t, cx))
             .or_else(|| self.space_sheet_view(&t, cx))
             .or_else(|| self.reset_shortcuts_dialog(&t, cx))
             .or_else(|| self.import_dialog(&t, cx));
@@ -1619,6 +1692,13 @@ impl Render for SettingsWindow {
                 cx.listener(|this, _: &FocusNext, window, cx| this.tab_on(false, window, cx)),
             )
             .on_action(cx.listener(|this, _: &FocusPrev, window, cx| this.tab_on(true, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &FocusSearch, window, cx| this.focus_search(window, cx)),
+            )
+            // Before the focused control sees it: a held Return that chose a result.
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, _| {
+                this.held_on_jump(event, window)
+            }))
             .on_action(cx.listener(|this, _: &PageNext, window, cx| this.step_page(1, window, cx)))
             .on_action(cx.listener(|this, _: &PagePrev, window, cx| this.step_page(-1, window, cx)))
             .on_action(cx.listener(|this, page: &ShowPage, window, cx| {
@@ -1648,9 +1728,15 @@ impl Render for SettingsWindow {
             // Escape goes back from a page, as its back link does, and closes the window
             // from a section, as ⌘W does.
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
-                // After a resize a query can still exist behind the visible page.
-                if this.clear_search(cx) && (!this.single || this.listing) {
-                    window.focus(&this.sidebar_search.read(cx).focus_handle(cx), cx);
+                // From the search field, or with a query still behind the page (after a
+                // resize, say): the query goes and the sections have the keyboard again.
+                let in_field = this
+                    .sidebar_search
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window);
+                if (this.clear_search(cx) || in_field) && (!this.single || this.listing) {
+                    this.focus_sections(cx);
                     return;
                 }
                 if !this.page_back(cx) && !this.back_to_sections(cx) {
@@ -1858,6 +1944,26 @@ impl Render for SettingsWindow {
 
 // ---------------------------------------------------------------- building blocks
 
+#[cfg(test)]
+thread_local! {
+    /// Every title the plain row and group helpers drew, for the test that each one shown
+    /// is in search (`settings_metadata::all`).
+    static DRAWN_TITLES: std::cell::RefCell<std::collections::BTreeSet<String>> =
+        Default::default();
+}
+
+/// A row's or a group's title, as drawn (tests only).
+fn drew_title(_title: &str) {
+    #[cfg(test)]
+    DRAWN_TITLES.with(|titles| titles.borrow_mut().insert(_title.to_string()));
+}
+
+/// The titles drawn since the last call.
+#[cfg(test)]
+fn take_drawn_titles() -> std::collections::BTreeSet<String> {
+    DRAWN_TITLES.with(|titles| std::mem::take(&mut *titles.borrow_mut()))
+}
+
 /// A group of rows on a card.
 fn group(t: &Theme, title: Option<&str>, rows: Vec<AnyElement>) -> AnyElement {
     let count = rows.len();
@@ -1878,6 +1984,7 @@ fn group(t: &Theme, title: Option<&str>, rows: Vec<AnyElement>) -> AnyElement {
 /// another is dragged past them (`glide::slot`) take their line with them, instead of
 /// sliding under one that stays.
 fn group_divided(t: &Theme, title: Option<&str>, rows: Vec<AnyElement>) -> AnyElement {
+    title.inspect(|title| drew_title(title));
     div()
         .flex()
         .flex_col()
@@ -1911,6 +2018,7 @@ fn divided(t: &Theme, lined: bool, row: impl IntoElement) -> gpui::Div {
 
 /// A row: label and explanation on the left, the control on the right.
 fn row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) -> AnyElement {
+    drew_title(label);
     row_with(
         t,
         div()
@@ -1931,6 +2039,7 @@ fn storage_row(
     size: &str,
     parts: Vec<(Hsla, f32, String)>,
 ) -> AnyElement {
+    drew_title(label);
     // Rounded at its two ends only, as one bar cut in parts (the parts meet square).
     let shown: Vec<_> = parts
         .iter()
@@ -2052,6 +2161,7 @@ fn messages(n: u64) -> String {
 /// A row whose control is too wide to sit beside its label: the label and explanation on a
 /// line each, the control under them at its own width, all at the row's left padding.
 fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) -> AnyElement {
+    drew_title(label);
     div()
         .flex()
         .flex_col()
@@ -2078,15 +2188,36 @@ fn stacked_row(t: &Theme, label: &str, detail: &str, control: impl IntoElement) 
         .into_any_element()
 }
 
-/// How far mail is kept (`fill_hint`), with a bar while messages download (`bar`, the
-/// marks it glides between).
-fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
+/// How far mail is kept (`fill_hint`), with a bar while messages download (the marks it
+/// glides between), and under it why it waits.
+fn kept_status(t: &Theme, kept: super::kept::KeptHint) -> Div {
+    let super::kept::KeptHint {
+        hint,
+        bar,
+        paused,
+        done,
+    } = kept;
     div()
         .flex()
         .flex_col()
         .gap(dp(6.))
         .w_full()
-        .child(meta(hint.to_string(), t.text3))
+        .when(!hint.is_empty(), |d| {
+            // The sidebar's icon for it: turning while it downloads, paused, done.
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(dp(6.))
+                    .child(super::sidebar::download_icon(
+                        t,
+                        done,
+                        paused.is_some(),
+                        13.,
+                    ))
+                    .child(meta(hint, t.text3)),
+            )
+        })
         .when_some(bar, |d, bar| {
             d.child(
                 div()
@@ -2095,6 +2226,7 @@ fn kept_status(t: &Theme, hint: &str, bar: Option<(f32, f32)>) -> Div {
                     .child(crate::ui::progress_bar(t, "kept-bar", bar, 4.)),
             )
         })
+        .when_some(paused, |d, paused| d.child(meta(paused, t.text3)))
 }
 
 /// A row whose label is more than its words (a button beside them, say).
@@ -2453,6 +2585,22 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
         pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
     ) -> AnyElement {
+        self.choice_tree(t, id, options, None, selected, cx, pick)
+    }
+
+    /// `choice_list` with the options laid out as a tree of folders (`tree`, one per
+    /// option), each parent folding the folders inside it, as Move to's.
+    #[allow(clippy::too_many_arguments)]
+    fn choice_tree(
+        &self,
+        t: &Theme,
+        id: &'static str,
+        options: &[&str],
+        tree: Option<Vec<OptionTree>>,
+        selected: usize,
+        cx: &mut Context<Self>,
+        pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
+    ) -> AnyElement {
         let anchor = self
             .choice_anchors
             .borrow_mut()
@@ -2506,6 +2654,7 @@ impl SettingsWindow {
                     .enumerate()
                     .map(|(i, label)| (label.clone(), i == selected))
                     .collect();
+                this.list_tree = tree.clone();
                 this.open_list(
                     ListPick::Option(pick),
                     Vec::new(),
@@ -2923,6 +3072,7 @@ impl SettingsWindow {
         self.confirm_remove.is_some()
             || self.confirm_delete.is_some()
             || self.confirm_space_delete.is_some()
+            || self.confirm_mailbox.is_some()
             || self.confirm_reset_shortcuts
             || self.confirm_import.is_some()
     }
@@ -5955,6 +6105,41 @@ impl SettingsWindow {
             &t!("settings-account-color-detail"),
             swatches,
         );
+        // The colour behind its initials wherever it shows without a photo (its mail
+        // included), as a sender's from a click on their avatar.
+        let face_swatches = {
+            let email = account.email.clone();
+            let picked = self
+                .owner
+                .read(cx)
+                .settings
+                .avatar_color(&email)
+                .map(str::to_string);
+            crate::ui::color_swatches(t, "account-face-color", picked.as_deref(), |color| {
+                let email = email.clone();
+                Box::new(cx.listener(move |this, _, _, cx| {
+                    let email = email.clone();
+                    this.set(cx, move |n| {
+                        n.settings.set_avatar_color(&email, color);
+                    });
+                }))
+            })
+        };
+        let face_row = stacked_row(
+            t,
+            &setting!(
+                Accounts,
+                "account-avatar-color",
+                "settings-account-avatar-color",
+                "settings-account-avatar-color-detail",
+                keywords = ["colour", "initials", "avatar", "picture"],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label(),
+            &t!("settings-account-avatar-color-detail"),
+            face_swatches,
+        );
         // Signing in again: the provider's sign-in, its servers and password, or a token.
         let (provider, provider_name) = provider_of(&account);
         let microsoft = provider == Provider::Microsoft && account.oauth.is_some();
@@ -6016,6 +6201,7 @@ impl SettingsWindow {
         let mut first = vec![
             name_row,
             color_row,
+            face_row,
             row(
                 t,
                 &t!("settings-mute-new-mail"),
@@ -6055,9 +6241,395 @@ impl SettingsWindow {
         if account.kind() == AccountKind::Microsoft {
             out.push(self.shared_mailboxes(t, &account, cx));
         }
+        out.extend(self.mailboxes_group(t, &account, cx));
         out.push(self.smime_group(t, &account, cx));
         out.extend(self.account_storage(t, &account.id, cx));
         out
+    }
+
+    /// An account's page › Mailboxes: the folder each of Archive, Trash, Spam, Sent and
+    /// Drafts uses, the server's own unless another is picked (`settings::Mailboxes`).
+    /// Gmail, signed in with Google or over IMAP, picks only a label Archive adds.
+    fn mailboxes_group(
+        &self,
+        t: &Theme,
+        account: &crate::settings::AccountRef,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use nimbra_core::mail::Role;
+        use nimbra_core::settings::Mailboxes;
+        // Gmail, signed in with Google or over IMAP: a folder is a label, so only Archive.
+        let gmail = is_gmail(account);
+        let n = self.owner.read(cx);
+        let client = n.client_for(Some(&account.id));
+        let doing = client
+            .as_ref()
+            .map(|c| c.role_folders())
+            .unwrap_or_default();
+        // Just changed: until the account's new connection has listed its folders, which
+        // one does each job is not known yet (`set_mailbox`).
+        let settling = n.mailboxes_settling.get(&account.id).is_some_and(|was| {
+            let now = client
+                .as_ref()
+                .map_or(0, |c| Arc::as_ptr(c) as *const () as usize);
+            now == *was || (!gmail && doing.is_empty())
+        });
+        // Not listed on this connection yet: list them once, and draw again. An account not
+        // shown has its labels as listed now (a folder given a job is no label any more).
+        if let Some(client) = client.clone().filter(|_| doing.is_empty())
+            && self
+                .mailboxes_listed
+                .borrow_mut()
+                .insert(Arc::as_ptr(&client) as *const () as usize)
+        {
+            let id = account.id.clone();
+            cx.spawn(async move |this, cx| {
+                let listed = cx
+                    .background_spawn(async move { client.labels().ok() })
+                    .await;
+                this.update(cx, |this, cx| {
+                    if let Some(listed) = listed {
+                        this.owner
+                            .update(cx, |n, cx| n.relisted_elsewhere(&id, listed, cx));
+                    }
+                    cx.notify()
+                })
+                .ok();
+            })
+            .detach();
+        }
+        // The server's own folder for each job, as last seen doing it: neither offered for
+        // a job (core gives a job only to a folder the server gives none), and named in
+        // the first option.
+        let mut defaults = self.mailbox_defaults.borrow_mut();
+        if !settling {
+            for (role, folder) in &doing {
+                if account.mailboxes.get(*role) != Some(folder.id.as_str()) {
+                    defaults.insert((account.id.clone(), *role), folder.clone());
+                }
+            }
+        }
+        let own: Vec<String> = defaults
+            .iter()
+            .filter(|((id, _), _)| *id == account.id)
+            .map(|(_, folder)| folder.id.clone())
+            .collect();
+        let labels = n.labels_of(&account.id).to_vec();
+        let roles: &[Role] = if gmail {
+            &[Role::Archive]
+        } else {
+            &Mailboxes::ROLES
+        };
+        let rows = roles
+            .iter()
+            .map(|&role| {
+                // Search leaves the account's page for its pencil on Accounts, as for the
+                // account's other rows; only accounts that aren't Gmail have the last four.
+                let setting = match role {
+                    Role::Archive => setting!(
+                        Accounts,
+                        "mailbox-archive",
+                        "settings-mailbox-archive",
+                        keywords = ["mailbox", "folder", "label"],
+                        target_id = edit_account_target,
+                        available = has_account
+                    ),
+                    Role::Trash => setting!(
+                        Accounts,
+                        "mailbox-trash",
+                        "settings-mailbox-trash",
+                        keywords = ["mailbox", "folder", "bin", "deleted"],
+                        target_id = folder_account_target,
+                        available = has_folder_account
+                    ),
+                    Role::Spam => setting!(
+                        Accounts,
+                        "mailbox-spam",
+                        "settings-mailbox-spam",
+                        keywords = ["mailbox", "folder", "junk"],
+                        target_id = folder_account_target,
+                        available = has_folder_account
+                    ),
+                    Role::Sent => setting!(
+                        Accounts,
+                        "mailbox-sent",
+                        "settings-mailbox-sent",
+                        keywords = ["mailbox", "folder", "sent items"],
+                        target_id = folder_account_target,
+                        available = has_folder_account
+                    ),
+                    _ => setting!(
+                        Accounts,
+                        "mailbox-drafts",
+                        "settings-mailbox-drafts",
+                        keywords = ["mailbox", "folder"],
+                        target_id = folder_account_target,
+                        available = has_folder_account
+                    ),
+                };
+                let (id, label) = (setting.id, setting.label());
+                let free = offered_folders(&labels, &doing, &own, &account.mailboxes, role);
+                let chosen = account.mailboxes.get(role);
+                // Known to be gone: the server's own does the job (`chosen_roles`).
+                let missing = !settling
+                    && chosen.is_some_and(|chosen| {
+                        if gmail {
+                            !free.is_empty() && !free.iter().any(|l| l.id == chosen)
+                        } else {
+                            !doing.is_empty()
+                                && !doing.iter().any(|(r, l)| *r == role && l.id == chosen)
+                        }
+                    });
+                // The server's own by name, once seen doing the job.
+                let server = match defaults.get(&(account.id.clone(), role)) {
+                    _ if gmail => t!("settings-mailbox-all-mail").to_string(),
+                    Some(folder) => {
+                        t!("settings-mailbox-default", name = folder.name.as_str()).to_string()
+                    }
+                    None => t!("settings-mailbox-server").to_string(),
+                };
+                // As a tree, as Move to lays the folders out; the server's own first.
+                let picks = super::labels::pick_tree(&free, &t!("app-view-inbox"));
+                let mut options: Vec<String> = vec![server];
+                let mut ids: Vec<Option<String>> = vec![None];
+                let mut tree = vec![OptionTree::default()];
+                let at = |item: usize| picks.iter().position(|p| p.item == item).map(|i| i + 1);
+                for pick in &picks {
+                    options.push(pick.whole.clone());
+                    ids.push(Some(free[pick.item].id.clone()));
+                    tree.push(OptionTree {
+                        depth: pick.depth,
+                        own: if pick.inbox {
+                            pick.whole.clone()
+                        } else {
+                            pick.own.clone()
+                        },
+                        above: pick.above.iter().filter_map(|a| at(*a)).collect(),
+                        parent: pick.parent,
+                    });
+                }
+                let selected = match chosen {
+                    _ if missing => 0,
+                    Some(chosen) => ids
+                        .iter()
+                        .position(|id| id.as_deref() == Some(chosen))
+                        .unwrap_or(0),
+                    None => 0,
+                };
+                let detail = if missing {
+                    t!("settings-mailbox-missing").to_string()
+                } else if chosen.is_some() && matches!(role, Role::Trash | Role::Spam) {
+                    // Emptying it deletes all that is in the folder picked, for good.
+                    t!("settings-mailbox-emptied").to_string()
+                } else if gmail {
+                    t!("settings-mailbox-gmail-detail").to_string()
+                } else {
+                    String::new()
+                };
+                let names = options.clone();
+                let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                let account_id = account.id.clone();
+                row(
+                    t,
+                    &label,
+                    &detail,
+                    self.choice_tree(
+                        t,
+                        id,
+                        &options,
+                        Some(tree),
+                        selected,
+                        cx,
+                        move |this, i, cx| {
+                            let pick = MailboxPick {
+                                account: account_id.clone(),
+                                role,
+                                label: ids.get(i).cloned().flatten(),
+                                name: names.get(i).cloned().unwrap_or_default(),
+                                stop: id,
+                            };
+                            this.pick_mailbox(pick, cx);
+                        },
+                    ),
+                )
+            })
+            .collect();
+        // One job to pick on Gmail (Archive), so one behavior. Search finds the singular
+        // through the plural, which starts with it.
+        let title = if gmail {
+            t!("settings-mailbox-behavior")
+        } else {
+            setting!(
+                Accounts,
+                "mailbox-behaviors",
+                "settings-mailbox-behaviors",
+                keywords = [
+                    "folders", "archive", "trash", "spam", "junk", "sent", "drafts"
+                ],
+                target_id = edit_account_target,
+                available = has_account
+            )
+            .label()
+        };
+        Some(group(t, Some(&title), rows))
+    }
+
+    /// A folder picked for a job on an account's page: saved, and the account's connection
+    /// built again to use it (`Nimbra::set_mailbox`). Another folder for Trash or Spam asks
+    /// first, in a dialog: emptying either deletes everything in it for good.
+    fn pick_mailbox(&mut self, pick: MailboxPick, cx: &mut Context<Self>) {
+        use nimbra_core::mail::Role;
+        let now = self
+            .owner
+            .read(cx)
+            .settings
+            .accounts
+            .iter()
+            .find(|a| a.id == pick.account)
+            .and_then(|a| a.mailboxes.get(pick.role).map(str::to_string));
+        if pick.label.is_some()
+            && pick.label != now
+            && matches!(pick.role, Role::Trash | Role::Spam)
+        {
+            self.dialog_return = Some(self.stops.handle(pick.stop, cx));
+            self.confirm_mailbox = Some(pick);
+            self.pending_focus = Some(self.dialog_focus.clone());
+            cx.notify();
+            return;
+        }
+        self.owner.update(cx, |n, cx| {
+            n.set_mailbox(&pick.account, pick.role, pick.label, cx)
+        });
+        cx.notify();
+    }
+
+    fn cancel_mailbox(&mut self, cx: &mut Context<Self>) {
+        self.confirm_mailbox = None;
+        self.dialog_closed();
+        cx.notify();
+    }
+
+    fn confirm_mailbox(&mut self, cx: &mut Context<Self>) {
+        if let Some(pick) = self.confirm_mailbox.take() {
+            self.owner.update(cx, |n, cx| {
+                n.set_mailbox(&pick.account, pick.role, pick.label, cx)
+            });
+        }
+        self.dialog_closed();
+        cx.notify();
+    }
+
+    /// "Use “Old mail” as Trash?": the dialog a folder picked for Trash or Spam asks first.
+    fn mailbox_dialog(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pick = self.confirm_mailbox.as_ref()?;
+        let folder = pick.name.as_str();
+        let (title, action) = if pick.role == nimbra_core::mail::Role::Spam {
+            (
+                t!("settings-mailbox-spam-title", folder = folder),
+                t!("settings-mailbox-use-spam"),
+            )
+        } else {
+            (
+                t!("settings-mailbox-trash-title", folder = folder),
+                t!("settings-mailbox-use-trash"),
+            )
+        };
+        let danger = div()
+            .id("confirm-mailbox")
+            .flex()
+            .flex_none()
+            .items_center()
+            .px(dp(14.))
+            .py(dp(6.))
+            .rounded(dp(9.))
+            .bg(t.rose)
+            .text_color(gpui::white())
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.9))
+            .child(action)
+            .on_click(cx.listener(|this, _, _, cx| this.confirm_mailbox(cx)));
+        Some(
+            div()
+                .id("mailbox-dialog-scrim")
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.scrim)
+                .occlude()
+                .track_focus(&self.dialog_focus)
+                // Escape is the app's Dismiss (bound before the keys get here): the dialog
+                // takes it first, being deeper than the window's own.
+                .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.cancel_mailbox(cx)))
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    match event.keystroke.key.as_str() {
+                        // Return does the button with the focus: Cancel, or the other.
+                        "enter" if this.dialog_buttons[0].is_focused(window) => {
+                            this.cancel_mailbox(cx)
+                        }
+                        "enter" => this.confirm_mailbox(cx),
+                        _ => {}
+                    }
+                }))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.cancel_mailbox(cx)),
+                )
+                .child(
+                    div()
+                        .id("mailbox-dialog")
+                        .role(gpui::Role::AlertDialog)
+                        .w(dp(400.))
+                        .max_w(gpui::relative(0.9))
+                        .flex()
+                        .flex_col()
+                        .gap(dp(10.))
+                        .p(dp(24.))
+                        .rounded(dp(16.))
+                        .bg(t.raised)
+                        .border_1()
+                        .border_color(t.border_strong)
+                        .shadow(vec![shadow(
+                            c(0x000000, if t.dark { 0.6 } else { 0.2 }),
+                            24.,
+                            60.,
+                            -10.,
+                        )])
+                        .own_press()
+                        .child(
+                            div()
+                                .text_size(dp(15.))
+                                .line_height(dp(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_color(t.text2)
+                                .child(t!("settings-mailbox-emptied")),
+                        )
+                        .child(
+                            crate::ui::dialog_buttons(
+                                None,
+                                [
+                                    button(t, ButtonKind::Secondary, &t!("settings-cancel"), None)
+                                        .id("cancel-mailbox")
+                                        .map(|b| self.dialog_button(b, 0, t))
+                                        .press_soft()
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.cancel_mailbox(cx)),
+                                        )
+                                        .into_any_element(),
+                                    self.dialog_button(danger, 1, t).into_any_element(),
+                                ],
+                            )
+                            .pt(dp(10.)),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The address field is for the account shown, with a placeholder at its domain; what
@@ -6265,8 +6837,7 @@ impl SettingsWindow {
         account: Option<String>,
         keep: nimbra_core::mailstore::Window,
         detail: &str,
-        hint: &str,
-        bar: Option<(f32, f32)>,
+        kept: super::kept::KeptHint,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use nimbra_core::mailstore::Window;
@@ -6317,9 +6888,10 @@ impl SettingsWindow {
                     }),
             )
             .child(choice)
-            .when(!hint.is_empty() || bar.is_some(), |d| {
-                d.child(kept_status(t, hint, bar))
-            })
+            .when(
+                !kept.hint.is_empty() || kept.bar.is_some() || kept.paused.is_some(),
+                |d| d.child(kept_status(t, kept)),
+            )
             .into_any_element()
     }
 
@@ -6335,9 +6907,9 @@ impl SettingsWindow {
         let keep_row = {
             let owner = self.owner.read(cx);
             let keep = owner.settings.keep_mail_of(account);
-            let (hint, bar) = owner.kept_hint(account);
+            let kept = owner.kept_hint(account);
             let id = Some(account.to_string());
-            self.keep_mail_row(t, "keep-mail-account", id, keep, "", &hint, bar, cx)
+            self.keep_mail_row(t, "keep-mail-account", id, keep, "", kept, cx)
         };
         let mine = usage.of(account).copied().unwrap_or_default();
         let size = crate::storage::size(mine.bytes);
@@ -8104,6 +8676,7 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let tree = self.list_tree.take();
         if let Some(handle) = self.sig_picker.take() {
             super::menus::remove_popup(handle, cx);
             return;
@@ -8111,6 +8684,23 @@ impl SettingsWindow {
         let dark = self.owner.read(cx).dark;
         let chips = std::mem::take(&mut self.list_chips);
         let (left, bottom, width) = anchor;
+        // The keys start on the item picked, and the folders it is in are open.
+        let at = accounts
+            .iter()
+            .position(|a| a.on)
+            .or_else(|| options.iter().position(|(_, on)| *on))
+            .unwrap_or(0);
+        let open: std::collections::HashSet<usize> = tree
+            .as_ref()
+            .and_then(|tree| tree.get(at))
+            .map(|row| row.above.iter().copied().collect())
+            .unwrap_or_default();
+        // As tall as the rows shown at first: a folder opened later scrolls.
+        let rows = tree.as_ref().map_or(options.len(), |tree| {
+            tree.iter()
+                .filter(|row| row.above.iter().all(|a| open.contains(a)))
+                .count()
+        });
         let (width, height) = if options.is_empty() {
             (
                 width.max(280.),
@@ -8126,8 +8716,7 @@ impl SettingsWindow {
             // At most MAX_OPTION_ROWS tall; the rest scrolls.
             (
                 width.max(longest + OPTION_ROW_CHROME),
-                (options.len() as f32).min(MAX_OPTION_ROWS) * OPTION_ROW
-                    + super::menus::ACCOUNT_LIST_CHROME,
+                (rows as f32).min(MAX_OPTION_ROWS) * OPTION_ROW + super::menus::ACCOUNT_LIST_CHROME,
             )
         };
         let margin = super::menus::MENU_MARGIN;
@@ -8148,27 +8737,24 @@ impl SettingsWindow {
             cx.new(|cx| {
                 // Closes on any click outside it (`popup::close_on_outside_click`).
                 crate::popup::close_on_outside_click(window, cx, margin, AccountPicker::close);
-                // The keys start on the item picked.
-                let at = accounts
-                    .iter()
-                    .position(|a| a.on)
-                    .or_else(|| options.iter().position(|(_, on)| *on))
-                    .unwrap_or(0);
-                // It opens with the item picked in view.
-                let scroll = gpui::ScrollHandle::new();
-                scroll.scroll_to_item(at);
-                AccountPicker {
+                let picker = AccountPicker {
                     owner,
                     pick,
                     accounts,
                     options,
                     chips,
+                    tree,
+                    open,
                     dark,
                     focus: cx.focus_handle(),
                     focused: false,
                     at,
-                    scroll,
-                }
+                    scroll: gpui::ScrollHandle::new(),
+                };
+                // It opens with the item picked in view.
+                let shown = picker.shown().iter().position(|i| *i == at).unwrap_or(0);
+                picker.scroll.scroll_to_item(shown);
+                picker
             })
         });
         self.sig_picker = opened.ok();
@@ -8764,6 +9350,83 @@ impl SettingsWindow {
             .collect();
         rows.extend([about_row, sound_row, pictures_row, badge_row, counts_row]);
         let mut groups = vec![group(t, None, rows)];
+        // With Spaces: which count on the badge, under its own settings, and which are
+        // muted, after the accounts' mutes. The same choices as a Space's right-click menu.
+        let spaces: Vec<(String, String, usize)> = {
+            let n = self.owner.read(cx);
+            if n.settings.spaces_on() {
+                n.settings
+                    .spaces
+                    .iter()
+                    .map(|s| {
+                        let count = n.settings.accounts_in_space(&s.id).count();
+                        (s.id.clone(), s.name.clone(), count)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        };
+        if !spaces.is_empty() {
+            let switches = spaces
+                .iter()
+                .enumerate()
+                .map(|(i, (id, name, _))| {
+                    let n = self.owner.read(cx);
+                    let muted = n.settings.muted_spaces.contains(id);
+                    let counted = !muted && !n.settings.unbadged_spaces.contains(id);
+                    if badge && !muted {
+                        let key = ("badge-space", i);
+                        let id = id.clone();
+                        row(
+                            t,
+                            name,
+                            "",
+                            switch(t, counted)
+                                .id(key)
+                                .debug_selector(move || format!("badge-space-{i}"))
+                                .stop(self.stops.get(key, cx).round(10.5), t)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_badge(cx, |n| {
+                                        let hidden = n.settings.unbadged_spaces.contains(&id);
+                                        n.settings.hide_space_from_badge(&id, !hidden);
+                                    })
+                                })),
+                        )
+                    } else {
+                        // Muted, it is off the badge anyway; and with no badge, inert as
+                        // Badge counts is.
+                        let detail = if muted {
+                            t!("settings-spaces-muted")
+                        } else {
+                            SharedString::default()
+                        };
+                        row(
+                            t,
+                            name,
+                            &detail,
+                            switch(t, counted)
+                                .id(("badge-space", i))
+                                .debug_selector(move || format!("badge-space-{i}"))
+                                .opacity(0.45)
+                                .cursor_default(),
+                        )
+                    }
+                })
+                .collect();
+            groups.push(self.setting_group(
+                t,
+                setting!(
+                    Notifications,
+                    "badge-spaces",
+                    "settings-badge-spaces",
+                    keywords = ["badge", "dock", "count", "icon", "spaces"],
+                    available = has_spaces
+                ),
+                group(t, None, switches),
+                cx,
+            ));
+        }
         let accounts: Vec<_> = self
             .owner
             .read(cx)
@@ -8781,20 +9444,54 @@ impl SettingsWindow {
                     row(t, &name, detail, self.mute_switch(t, id, i, cx))
                 })
                 .collect();
-            groups.push(group(
+            groups.push(self.setting_group(
                 t,
-                Some(
-                    &setting!(
-                        Notifications,
-                        "mute-account",
-                        "settings-mute-new-mail",
-                        keywords = ["silence", "account"],
-                        target_id = |_| ("mute-account", 0usize).into(),
-                        available = |n| !n.settings.accounts.is_empty()
-                    )
-                    .label(),
+                setting!(
+                    Notifications,
+                    "mute-account",
+                    "settings-mute-new-mail",
+                    keywords = ["silence", "account"],
+                    available = |n| !n.settings.accounts.is_empty()
                 ),
-                switches,
+                group(t, None, switches),
+                cx,
+            ));
+        }
+        if !spaces.is_empty() {
+            let switches = spaces
+                .into_iter()
+                .enumerate()
+                .map(|(i, (id, name, count))| {
+                    let muted = self.owner.read(cx).settings.muted_spaces.contains(&id);
+                    let key = ("mute-space", i);
+                    row(
+                        t,
+                        &name,
+                        &t!("settings-spaces-count", n = count),
+                        switch(t, muted)
+                            .id(key)
+                            .debug_selector(move || format!("mute-space-{i}"))
+                            .stop(self.stops.get(key, cx).round(10.5), t)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_badge(cx, |n| {
+                                    let muted = n.settings.muted_spaces.contains(&id);
+                                    n.settings.mute_space(&id, !muted);
+                                })
+                            })),
+                    )
+                })
+                .collect();
+            groups.push(self.setting_group(
+                t,
+                setting!(
+                    Notifications,
+                    "mute-spaces",
+                    "settings-mute-spaces",
+                    keywords = ["silence", "spaces"],
+                    available = has_spaces
+                ),
+                group(t, None, switches),
+                cx,
             ));
         }
         groups.push(self.setting_group(
@@ -8840,7 +9537,7 @@ impl SettingsWindow {
         let keep_row = {
             let owner = self.owner.read(cx);
             let (keep, several) = (owner.settings.keep_mail, owner.settings.accounts.len() > 1);
-            let (hint, bar) = owner.kept_hint_all();
+            let kept = owner.kept_hint_all();
             let detail = if several {
                 t!("settings-keep-mail-every").to_string()
             } else {
@@ -8859,8 +9556,7 @@ impl SettingsWindow {
                 None,
                 keep,
                 &detail,
-                &hint,
-                bar,
+                kept,
                 cx,
             )
         };
@@ -10549,6 +11245,77 @@ enum ListPick {
     Option(OptionPick),
 }
 
+/// A folder picked for a job on an account's page (`SettingsWindow::pick_mailbox`).
+#[derive(Clone, Debug, PartialEq)]
+struct MailboxPick {
+    account: String,
+    role: nimbra_core::mail::Role,
+    /// Its label id; `None` for the server's own.
+    label: Option<String>,
+    /// As the list shows it, for the dialog.
+    name: String,
+    /// The list's stop, which has the keyboard again once the dialog closes.
+    stop: &'static str,
+}
+
+/// The folders Settings offers for `role` on an account's page (`mailboxes_group`): its
+/// own folders, and the ones picked for a job, which are no labels while they do it. Not a
+/// tag, a shared mailbox's folder, NetEase's fixed ones or Proton Mail Bridge's labels, nor
+/// a folder the server gives a job (`server`, as last seen; the inbox is never listed):
+/// core gives none of those a job. Not one picked for another job either: one folder does
+/// one job. By name.
+fn offered_folders(
+    labels: &[mail::Label],
+    doing: &[(nimbra_core::mail::Role, mail::Label)],
+    server: &[String],
+    chosen: &nimbra_core::settings::Mailboxes,
+    role: nimbra_core::mail::Role,
+) -> Vec<mail::Label> {
+    use nimbra_core::mail::Proton;
+    use nimbra_core::settings::Mailboxes;
+    let picked = |id: &str| {
+        Mailboxes::ROLES
+            .iter()
+            .find(|r| chosen.get(**r) == Some(id))
+            .copied()
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut offered: Vec<mail::Label> = labels
+        .iter()
+        .chain(
+            doing
+                .iter()
+                .filter(|(r, l)| chosen.get(*r) == Some(l.id.as_str()))
+                .map(|(_, l)| l),
+        )
+        .filter(|l| {
+            l.shared.is_none()
+                && !l.fixed
+                && !l.is_tag()
+                && l.proton != Some(Proton::Labels)
+                && !server.contains(&l.id)
+                && picked(l.id.as_str()).is_none_or(|r| r == role)
+        })
+        .filter(|l| seen.insert(l.id.clone()))
+        .cloned()
+        .collect();
+    offered.sort_by_key(|l| l.name.to_lowercase());
+    offered
+}
+
+/// An option's place in a tree of folders (`SettingsWindow::choice_tree`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct OptionTree {
+    /// How far in: 0 at the top.
+    depth: usize,
+    /// Its own part of the name.
+    own: String,
+    /// The options it is inside, the top one first.
+    above: Vec<usize>,
+    /// Folders are inside it.
+    parent: bool,
+}
+
 /// The list under a field in Settings (an account field, or a choice too wide for its row):
 /// a window of its own, like the menus, so it can hang over the signature editor (a native
 /// view).
@@ -10560,6 +11327,10 @@ pub(super) struct AccountPicker {
     options: Vec<(String, bool)>,
     /// Each option's Space, drawn as its chip before its label (the account page's Space).
     chips: Vec<crate::settings::Space>,
+    /// The options as a tree of folders, one row each (`choice_tree`); `None` for a list.
+    tree: Option<Vec<OptionTree>>,
+    /// The folders whose folders inside show, by option.
+    open: std::collections::HashSet<usize>,
     dark: bool,
     /// The list's keyboard focus (taken as it opens), and the item ↑ and ↓ moved to.
     focus: FocusHandle,
@@ -10577,20 +11348,54 @@ impl AccountPicker {
         window.remove_window();
     }
 
-    fn len(&self) -> usize {
-        if matches!(self.pick, ListPick::Option(_)) {
-            self.options.len()
-        } else {
-            self.accounts.len()
+    /// The items shown, in order: every one, but a folder's folders only while it is open.
+    fn shown(&self) -> Vec<usize> {
+        if !matches!(self.pick, ListPick::Option(_)) {
+            return (0..self.accounts.len()).collect();
         }
+        (0..self.options.len())
+            .filter(|i| {
+                self.tree
+                    .as_ref()
+                    .and_then(|tree| tree.get(*i))
+                    .is_none_or(|row| row.above.iter().all(|a| self.open.contains(a)))
+            })
+            .collect()
     }
 
-    /// ↑ or ↓: the item before or after the one marked.
+    /// ↑ or ↓: the item shown before or after the one marked.
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
         crate::ui::set_keyboard_focus(true);
-        let last = self.len().saturating_sub(1) as isize;
-        self.at = (self.at as isize + by).clamp(0, last) as usize;
-        self.scroll.scroll_to_item(self.at);
+        let shown = self.shown();
+        let here = shown.iter().position(|i| *i == self.at).unwrap_or(0) as isize;
+        let to = (here + by).clamp(0, shown.len().saturating_sub(1) as isize) as usize;
+        self.at = shown.get(to).copied().unwrap_or(0);
+        self.scroll.scroll_to_item(to);
+        cx.notify();
+    }
+
+    /// → or ←, or its arrow: the folders inside the folder at `i` shown or hidden. Folding
+    /// one with the item marked inside marks the folder.
+    fn fold(&mut self, i: usize, open: bool, cx: &mut Context<Self>) {
+        let Some(row) = self.tree.as_ref().and_then(|tree| tree.get(i)) else {
+            return;
+        };
+        if !row.parent {
+            return;
+        }
+        if open {
+            self.open.insert(i);
+        } else {
+            self.open.remove(&i);
+            let inside = self
+                .tree
+                .as_ref()
+                .and_then(|tree| tree.get(self.at))
+                .is_some_and(|row| row.above.contains(&i));
+            if inside {
+                self.at = i;
+            }
+        }
         cx.notify();
     }
 
@@ -10635,10 +11440,37 @@ impl Render for AccountPicker {
         // The item ↑ and ↓ moved to, once the keyboard is in use.
         let marked = crate::ui::keyboard_focus().then_some(self.at);
         let rows: Vec<Stateful<Div>> = if matches!(self.pick, ListPick::Option(_)) {
-            self.options
-                .iter()
-                .enumerate()
-                .map(|(i, (label, on))| {
+            self.shown()
+                .into_iter()
+                .map(|i| {
+                    let (label, on) = &self.options[i];
+                    let row = self.tree.as_ref().and_then(|tree| tree.get(i));
+                    let depth = row.map_or(0, |row| row.depth);
+                    let name = row
+                        .filter(|row| !row.own.is_empty())
+                        .map_or(label.clone(), |row| row.own.clone());
+                    // A folder with folders inside: its arrow shows or hides them.
+                    let arrow = row.filter(|row| row.parent).map(|_| {
+                        let open = self.open.contains(&i);
+                        let bright = t.text;
+                        div()
+                            .id(("picker-fold", i))
+                            .flex_none()
+                            .p(dp(4.))
+                            .m(dp(-4.))
+                            .cursor_pointer()
+                            .child(super::sidebar::fold_chevron(
+                                icon("down", super::sidebar::FOLD_ARROW, t.text3)
+                                    .hover(move |s| s.text_color(bright)),
+                                open,
+                                None,
+                            ))
+                            .own_press()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.fold(i, !open, cx)
+                            }))
+                    });
                     div()
                         .id(("picker-option", i))
                         .flex()
@@ -10657,12 +11489,17 @@ impl Render for AccountPicker {
                                 .get(i)
                                 .map(|space| super::spaces::space_chip(&t, space, 20., 14., 6.)),
                         )
+                        .pl(dp(8. + super::sidebar::LABEL_INDENT * depth as f32))
                         .child(
                             div()
+                                .flex()
                                 .flex_1()
                                 .min_w(dp(0.))
+                                .items_center()
+                                .gap(dp(6.))
                                 .whitespace_nowrap()
-                                .child(label.clone()),
+                                .child(name)
+                                .children(arrow),
                         )
                         .when(*on, |d| d.child(icon("done", 14., t.violet)))
                         .on_click(
@@ -10688,6 +11525,13 @@ impl Render for AccountPicker {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &ListUp, _, cx| this.step(-1, cx)))
             .on_action(cx.listener(|this, _: &ListDown, _, cx| this.step(1, cx)))
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                match event.keystroke.key.as_str() {
+                    "right" => this.fold(this.at, true, cx),
+                    "left" => this.fold(this.at, false, cx),
+                    _ => {}
+                }
+            }))
             .on_action(cx.listener(|this, _: &ListChoose, window, cx| {
                 let at = this.at;
                 this.choose(at, window, cx)
@@ -10797,6 +11641,7 @@ mod provider_tests {
     fn account(host: Option<&str>, oauth: Option<&str>) -> crate::settings::AccountRef {
         let server = |host: &str| Server::new(host, 993, Security::Tls);
         crate::settings::AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),

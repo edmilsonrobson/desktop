@@ -70,6 +70,7 @@ compose-save-draft = Salva bozza
 
 # Notices and errors
 compose-draft-discarded = Bozza eliminata
+compose-draft-saved = Bozza salvata
 compose-desk-busy = Prima completa il messaggio in quella finestra, poi rimetti qui questo.
 compose-not-connected = Quell’account non è ancora connesso. Riprova tra un momento.
 compose-sample-mode-drafts = Modalità di esempio: le bozze non vengono salvate.
@@ -142,3 +143,7 @@ compose-image-remove = Rimuovi
 compose-forgot-attachment = Hai scritto «{ $word }», ma non c’è nessun allegato. Volevi allegare dei file?
 compose-send-anyway = Invia comunque
 compose-attachment-words = allegato, allegati, allegata, allego, in allegato, vedi allegato
+compose-answer-reply = Rispondi
+compose-answer-reply-all = Rispondi a tutti
+compose-answer-forward = Inoltra
+compose-answer-tip = Rispondi, rispondi a tutti o inoltra

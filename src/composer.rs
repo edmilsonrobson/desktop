@@ -48,11 +48,19 @@ pub(super) struct Composer {
     pub(super) show_cc: bool,
     /// The "Cc Bcc" button, which Tab stops on.
     pub(super) cc_pill: FocusHandle,
+    /// A reply's or forward's Reply / Reply all / Forward switch, which Tab stops on too.
+    pub(super) answer_pill: FocusHandle,
+    /// Where that switch is, in its window: left and bottom, for its menu opened from the
+    /// keyboard.
+    pub(super) answer_anchor: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     /// The From account button, a Tab stop when there is an account to change to.
     pub(super) from_focus: FocusHandle,
     /// Finished addresses in To, Cc and Bcc, shown as pills; the fields hold only what is
     /// still being typed.
     pub(super) chips: [Vec<String>; 3],
+    /// Where a recipient's pill dragged over another's would go: that pill's slot and
+    /// place, and the place before which it goes in that slot.
+    pub(super) recipient_mark: Option<(usize, usize, usize)>,
     /// Address suggestions under a recipient field.
     pub(super) suggest: Option<Suggest>,
     /// Files picked or dropped in.
@@ -101,6 +109,17 @@ pub(super) struct Composer {
     pub(super) subject: Entity<TextInput>,
     pub(super) lines: Vec<Entity<TextInput>>,
     pub(super) reply: Option<mail::ReplyTo>,
+    /// The message a reply answers (`Source::key`): Reply on it again leaves the reply as
+    /// it is. None for a forward.
+    pub(super) answering: Option<MessageKey>,
+    /// A reply's recipients as Reply and as Reply all fill them in, where the two differ:
+    /// the switch between them (`switch_reply`). A forward has it too, for its switch to
+    /// offer Reply all.
+    pub(super) answer: Option<ReplyChoice>,
+    /// The message a reply or forward from the reader answers, which its switch fills it in
+    /// from again as another kind of answer (`switch_answer`). None for a new message, a
+    /// draft and a forward as an attachment.
+    pub(super) answered: Option<Source>,
     /// The conversation a reply or forward answers, by account then thread id: marked done
     /// once it is sent when Settings › Composing says so.
     pub(super) answers: Option<(String, String)>,
@@ -141,6 +160,9 @@ pub(super) struct Composer {
     /// The alias of that account it is sent from, with its name (`settings::Alias`);
     /// `None` for the account's own address.
     pub(super) from: Option<mail::Person>,
+    /// From was picked by hand in this composer (`set_compose_account`): a switch to a
+    /// reply keeps it, instead of the address the message was sent to (`reply_from`).
+    pub(super) from_picked: bool,
     /// The earlier message a draft quotes or forwards. Kept out of the editor behind a
     /// "…" toggle and added back when the message is saved or sent.
     pub(super) quoted: Option<String>,
@@ -282,26 +304,49 @@ fn recipient_pill(t: &Theme, face: AnyElement, address: &str) -> Div {
         .bg(t.hover)
         .border_1()
         .border_color(t.border_strong)
+        // Its own colour: its card, dragged over everything, has no field to take it from.
+        .text_color(t.text)
         .text_size(dp(13.))
         .child(div().mr(dp(1.)).child(face))
         .child(short(address, 34))
 }
 
-/// Moves `address` from recipient slot `from` to `to` (0 To, 1 Cc, 2 Bcc), at the end,
-/// unless it is there already. False when it is no longer in `from`.
-fn move_chip(chips: &mut [Vec<String>; 3], from: usize, address: &str, to: usize) -> bool {
-    if from == to || from > 2 || to > 2 {
+/// Moves `address` from recipient slot `from` to `to` (0 To, 1 Cc, 2 Bcc), before the
+/// pill at `at` there (counted before the move) or, from another slot, at the end, unless
+/// that slot has it already. False when nothing changes.
+fn move_chip(
+    chips: &mut [Vec<String>; 3],
+    from: usize,
+    address: &str,
+    to: usize,
+    at: Option<usize>,
+) -> bool {
+    if from > 2 || to > 2 {
         return false;
     }
-    let Some(at) = chips[from]
+    let Some(was) = chips[from]
         .iter()
         .position(|c| c.eq_ignore_ascii_case(address))
     else {
         return false;
     };
-    let chip = chips[from].remove(at);
-    if !chips[to].iter().any(|c| c.eq_ignore_ascii_case(&chip)) {
-        chips[to].push(chip);
+    let mut at = match at {
+        Some(at) => at.min(chips[to].len()),
+        // Dropped in its own field on no place: it stays where it is.
+        None if from == to => return false,
+        None => chips[to].len(),
+    };
+    if from == to {
+        if at == was || at == was + 1 {
+            return false;
+        }
+        if at > was {
+            at -= 1;
+        }
+    }
+    let chip = chips[from].remove(was);
+    if from == to || !chips[to].iter().any(|c| c.eq_ignore_ascii_case(&chip)) {
+        chips[to].insert(at, chip);
     }
     true
 }
@@ -410,6 +455,75 @@ const SAVED_DRAFTS_KEPT: usize = 256;
 
 /// How long a draft asked for just after a save waits before it is asked for again.
 const ONCE_MORE_AFTER: Duration = Duration::from_millis(1500);
+
+/// Reply or Reply all, for a reply being written (`Composer::answer`).
+pub(super) struct ReplyChoice {
+    /// The addresses Reply all fills in, by field (To, Cc, Bcc).
+    all: [Vec<String>; 3],
+    /// It is a reply to all now.
+    pub(super) to_all: bool,
+    /// The addresses Reply all put in that the message did not have: going back to Reply
+    /// takes out these alone, never one typed in.
+    added: Vec<String>,
+}
+
+impl ReplyChoice {
+    /// The choice for a reply that Reply and Reply all fill in with `reply` and `all`; none
+    /// where they fill in the same addresses.
+    fn new(reply: [Vec<String>; 3], all: [Vec<String>; 3], to_all: bool) -> Option<Self> {
+        let has = |list: &[Vec<String>; 3], address: &str| {
+            list.iter()
+                .flatten()
+                .any(|a| a.eq_ignore_ascii_case(address))
+        };
+        let more: Vec<String> = all
+            .iter()
+            .flatten()
+            .filter(|a| !has(&reply, a))
+            .cloned()
+            .collect();
+        if more.is_empty() && reply.iter().flatten().all(|a| has(&all, a)) {
+            return None;
+        }
+        Some(ReplyChoice {
+            all,
+            to_all,
+            added: if to_all { more } else { Vec::new() },
+        })
+    }
+}
+
+/// The icon and name of a kind of answer, on the composer's switch and in its menu.
+pub(super) fn answer_label(kind: ComposeKind) -> (&'static str, SharedString) {
+    match kind {
+        ComposeKind::ReplyAll => ("reply-all", t!("compose-answer-reply-all")),
+        ComposeKind::Forward => ("forward", t!("compose-answer-forward")),
+        _ => ("reply", t!("compose-answer-reply")),
+    }
+}
+
+/// A message put away for another one opened in its window (`replace_compose`).
+pub(super) struct Replaced {
+    serial: u64,
+    /// Its window: `None` for the main window.
+    desk: Option<gpui::AnyWindowHandle>,
+    /// Its composer, once closing let it go (saved, and not kept for Edit draft).
+    kept: Option<Composer>,
+}
+
+/// What Close does with a composer's message (`close_compose`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum OnClose {
+    /// Edits not saved yet: saved to Drafts now.
+    Save,
+    /// Saved already as typing paused: shown in Drafts now.
+    Show,
+    /// A draft from Drafts, its edits saved since it opened: its row there brought up to date.
+    Update,
+    /// Nothing to keep: a message as it opened (a reply's or forward's filled-in fields, a
+    /// draft as it is in Drafts), or one emptied again.
+    Drop,
+}
 
 /// A composer that is off screen but still has work to finish.
 #[derive(Clone, Copy, PartialEq)]
@@ -594,6 +708,29 @@ impl Composer {
         self.forgot.is_some()
     }
 
+    /// Which answer it is, for its switch: Reply, Reply all or Forward. None for one with
+    /// no switch (`answered`).
+    pub(super) fn answer_kind(&self) -> Option<ComposeKind> {
+        self.answered.as_ref()?;
+        Some(if self.answering.is_none() {
+            ComposeKind::Forward
+        } else if self.answer.as_ref().is_some_and(|a| a.to_all) {
+            ComposeKind::ReplyAll
+        } else {
+            ComposeKind::Reply
+        })
+    }
+
+    /// What its switch offers: Reply all only where it goes to more people than Reply.
+    pub(super) fn answer_kinds(&self) -> Vec<ComposeKind> {
+        let mut kinds = vec![ComposeKind::Reply];
+        if self.answer.is_some() {
+            kinds.push(ComposeKind::ReplyAll);
+        }
+        kinds.push(ComposeKind::Forward);
+        kinds
+    }
+
     /// The quote block as it is sent (`outgoing`), which the editor shows and edits.
     pub(super) fn quote_block(&self) -> Option<String> {
         self.quoted_html.clone().or_else(|| {
@@ -617,6 +754,23 @@ impl Composer {
 
     pub(super) fn dirty(&self) -> bool {
         self.edits != self.saved_edits
+    }
+
+    /// What Close does with it: the one rule for whether closing keeps it in Drafts.
+    pub(super) fn on_close(&self, cx: &App) -> OnClose {
+        if self.saving || (self.dirty() && self.has_content(cx)) {
+            OnClose::Save
+        } else if self.draft_id.is_some() && self.listed_as.is_none() {
+            OnClose::Show
+        } else if self.draft_id.is_some()
+            && self.saved_edits > 0
+            && !self.listed_new
+            && self.listed_as.is_some()
+        {
+            OnClose::Update
+        } else {
+            OnClose::Drop
+        }
     }
 
     /// A save or send failed as the forwarded message is no longer on the server
@@ -679,17 +833,19 @@ pub(super) enum Field {
 actions!(
     compose_pill,
     [
-        /// Tab on the "Cc Bcc" button (or From): the next place in the composer.
+        /// Tab on the "Cc Bcc" button (or From, or Reply / Reply all): the next place in the
+        /// composer.
         PillNext,
         /// Shift-Tab on it: the place before.
         PillPrev,
-        /// Space or Return on it: show Cc and Bcc and go into Cc (From: open its menu).
+        /// Space or Return on it: show Cc and Bcc and go into Cc (From and Reply / Reply
+        /// all: open its menu).
         PillOpen,
     ]
 );
 
-/// The keys of the composer's "Cc Bcc" and From buttons. In their own context, the
-/// deepest there, so they win over the app's (Space pages the reader).
+/// The keys of the composer's "Cc Bcc", Reply / Reply all and From buttons. In their own
+/// context, the deepest there, so they win over the app's (Space pages the reader).
 pub(crate) fn pill_bindings() -> Vec<gpui::KeyBinding> {
     let mut keys = Vec::new();
     for context in [Some("ComposePill"), Some("ComposeFrom")] {
@@ -712,6 +868,8 @@ pub(super) enum Stop {
     /// The From account button, when there is another account to send from.
     From,
     To,
+    /// The Reply / Reply all switch, on a reply that has one.
+    Answer,
     /// The "Cc Bcc" button, while the two fields are hidden.
     ShowCc,
     Cc,
@@ -727,15 +885,18 @@ pub(super) struct Places {
     pub(super) from: bool,
     /// The Cc and Bcc fields are shown.
     pub(super) cc: bool,
+    /// The reply has a Reply / Reply all switch.
+    pub(super) answer: bool,
 }
 
 impl Stop {
-    /// Every place in order. `buttons` false leaves From and "Cc Bcc" out: Return and the
-    /// arrows go field to field.
+    /// Every place in order. `buttons` false leaves From, Reply / Reply all and "Cc Bcc"
+    /// out: Return and the arrows go field to field.
     fn order(places: Places, buttons: bool) -> Vec<Stop> {
         [
             (Stop::From, buttons && places.from),
             (Stop::To, true),
+            (Stop::Answer, buttons && places.answer),
             (Stop::ShowCc, buttons && !places.cc),
             (Stop::Cc, places.cc),
             (Stop::Bcc, places.cc),
@@ -816,7 +977,9 @@ impl Nimbra {
         self.open_compose_from(kind, source, cx);
     }
 
-    /// Opens the composer to reply to, reply to all on, or forward one message.
+    /// Opens the composer to reply to, reply to all on, or forward one message. A message
+    /// already being written in this window is put away first, as Close does, with Undo to
+    /// bring it back (`replace_compose`).
     pub(super) fn open_compose_from(
         &mut self,
         kind: ComposeKind,
@@ -824,9 +987,33 @@ impl Nimbra {
         cx: &mut Context<Self>,
     ) {
         self.menu = None;
-        // Not under a sheet or dialog (⌘N, the Dock): it would open beneath it.
-        if self.compose.is_some() || self.palette || self.modal_open() {
+        // Not under a sheet or dialog (⌘N, the Dock): it would open beneath it. Nor while
+        // "Save this draft?" waits for an answer.
+        if self.palette || self.modal_open() || self.compose_ask {
             return;
+        }
+        // A composer's own window holds its message alone: a new one is written in the main
+        // window (⌘N or the Dock while that window has the keyboard).
+        if self.compose_detached && self.desk_at.is_some() {
+            self.on_desk(None, cx, |this, cx| {
+                this.open_compose_from(kind, source, cx)
+            });
+            return;
+        }
+        if let Some(open) = &self.compose {
+            // The message the open reply or forward already answers: it stays, as the
+            // answer asked for (`switch_answer`).
+            let answering =
+                |source: &Source| open.answered.as_ref().map(Source::key) == Some(source.key());
+            if matches!(
+                kind,
+                ComposeKind::Reply | ComposeKind::ReplyAll | ComposeKind::Forward
+            ) && source.as_ref().is_some_and(answering)
+            {
+                self.switch_answer(kind, cx);
+                return;
+            }
+            self.replace_compose(cx);
         }
         let (to, s1) = self.new_field(Field::To, "name@example.com", cx);
         let (subject, s2) = self.new_field(Field::Subject, &t!("compose-subject"), cx);
@@ -841,8 +1028,11 @@ impl Nimbra {
             bcc,
             show_cc: false,
             cc_pill: cx.focus_handle(),
+            answer_pill: cx.focus_handle(),
+            answer_anchor: Default::default(),
             from_focus: cx.focus_handle(),
             chips: Default::default(),
+            recipient_mark: None,
             suggest: None,
             files: Vec::new(),
             protection: Default::default(),
@@ -867,6 +1057,9 @@ impl Nimbra {
             subject,
             lines: vec![line],
             reply: None,
+            answering: None,
+            answer: None,
+            answered: None,
             answers: None,
             reply_home: None,
             full: false,
@@ -899,6 +1092,7 @@ impl Nimbra {
                 source.as_ref().and_then(|s| s.account.clone())
             },
             from: None,
+            from_picked: false,
             quoted: None,
             quoted_html: None,
             show_quoted: false,
@@ -927,77 +1121,13 @@ impl Nimbra {
                     .unwrap_or_else(|| self.account_id.clone());
                 (account, thread)
             });
-            use nimbra_core::composing;
-            // Who "me" is: every address of the account the message is in (in All inboxes,
-            // not necessarily the one shown), its own and its aliases.
-            let account = source
-                .account
-                .clone()
-                .unwrap_or_else(|| self.account_id.clone());
-            let own = self.own_addresses(&account);
-            let answered = composing::answer(
-                kind.answer(),
-                &composing::Source {
-                    subject: &source.subject,
-                    sender: &source.sender,
-                    header: &source.header,
-                    body: &source.body,
-                    html: source.html.as_deref(),
-                    reply_to: source.reply_to.clone(),
-                    fallback_to: source.fallback_to.clone(),
-                    fallback_all: &source.fallback_all,
-                },
-                &own,
-                &long_date(source.header.date_ms),
-                self.settings.quote_replies,
-            );
-            composer
-                .subject
-                .update(cx, |input, cx| input.set(answered.subject, usize::MAX, cx));
-            if matches!(
-                kind,
-                ComposeKind::Forward | ComposeKind::ForwardAsAttachment
-            ) {
-                // The forwarded message is folded behind "•••" and added when sent. Its
-                // files go along: read from Gmail when it is saved or sent, and shown as
-                // chips, each with a button to leave it out. With HTML it goes as it was
-                // (`message_html_quoting`); the text is the plain version and the preview.
-                // Forwarded as an attachment, nothing is quoted: its one file is the
-                // message as it arrived (`.eml`), read the same way.
-                composer.quoted = answered.quoted;
-                composer.quoted_html = answered.quoted_html;
-                composer.kept = answered.kept;
-            } else {
-                // Each address in the field it was in (reply-all keeps Cc on Cc, and on my
-                // own message Bcc on Bcc), with the Cc and Bcc row open when either has one.
-                composer.show_cc = !answered.cc.is_empty() || !answered.bcc.is_empty();
-                for (field, list) in [
-                    (Field::To, &answered.to),
-                    (Field::Cc, &answered.cc),
-                    (Field::Bcc, &answered.bcc),
-                ] {
-                    if list.is_empty() {
-                        continue;
-                    }
-                    let text = list.join(", ");
-                    if let Some(input) = composer.input(field) {
-                        input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
-                    }
-                    composer.chipify(field, true, cx);
-                }
-                composer.reply = answered.reply;
-                // A reply goes out from the address its message was sent to, when that is
-                // one of the account's aliases; when it was sent to none of the account's
-                // addresses, from the one Gmail starts new mail from.
-                composer.from = match composing::sent_to(&source.header, &own) {
-                    Some(address) => self.alias_from(&account, &address),
-                    None => self.new_message_from(&account),
-                };
-                // The message being answered is quoted below, folded behind "•••": as its
-                // HTML when it has some (`message_html_quoting`), else as text.
-                composer.quoted = answered.quoted;
-                composer.quoted_html = answered.quoted_html;
+            self.fill_answer(&mut composer, kind, &source, cx);
+            if matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll) {
+                composer.from = self.reply_from(&source);
                 focus = composer.lines[0].read(cx).focus_handle(cx);
+            }
+            if kind != ComposeKind::ForwardAsAttachment {
+                composer.answered = Some(source);
             }
         }
         // The editor starts empty; the signature of the address it is from is shown under
@@ -1443,6 +1573,21 @@ impl Nimbra {
         self.account_ref(account)?.default_from()
     }
 
+    /// Who a reply to `source` is from: the address its message was sent to, when that is
+    /// one of the account's aliases; when it was sent to none of the account's addresses,
+    /// the one Gmail starts new mail from.
+    fn reply_from(&self, source: &Source) -> Option<mail::Person> {
+        let account = source
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let own = self.own_addresses(&account);
+        match nimbra_core::composing::sent_to(&source.header, &own) {
+            Some(address) => self.alias_from(&account, &address),
+            None => self.new_message_from(&account),
+        }
+    }
+
     /// A recipient's face in their pill: typed here by the user, so their own address
     /// wears their picture. Drawn again for the pill's card while it is dragged.
     fn recipient_face(&self, person: &str) -> impl Fn() -> AnyElement + 'static {
@@ -1450,18 +1595,24 @@ impl Nimbra {
         let initials = crate::data::initials(person);
         let (tone, initials) = self
             .own_look(person, held, &initials)
-            .unwrap_or((crate::data::tone_for(person), initials));
+            .unwrap_or((crate::data::tone_of(person, person), initials));
         let shown = self.picture_held(person, held);
         move || super::pictures::face_of(shown.clone(), tone, &initials, 16.)
     }
 
-    /// A recipient dragged from one of To, Cc and Bcc dropped on another (slot `to`): it
-    /// moves there, and Cc and Bcc show if it went to one of them.
+    /// A recipient's pill dragged within To, Cc and Bcc dropped on one of them (slot `to`):
+    /// it moves where its mark shows, or to the end, and Cc and Bcc show if it went to one
+    /// of them.
     fn move_recipient(&mut self, dragged: &DraggedRecipient, to: usize, cx: &mut Context<Self>) {
         let Some(composer) = &mut self.compose else {
             return;
         };
-        if !move_chip(&mut composer.chips, dragged.from, &dragged.address, to) {
+        let at = composer
+            .recipient_mark
+            .take()
+            .filter(|m| m.0 == to)
+            .map(|m| m.2);
+        if !move_chip(&mut composer.chips, dragged.from, &dragged.address, to, at) {
             return;
         }
         if to > 0 {
@@ -1705,7 +1856,8 @@ impl Nimbra {
         };
         Some(
             holder
-                .key_context("Composer")
+                // Its own keys, and none of the answers' (`shortcuts::ANSWERING`).
+                .key_context("Composer ComposeCard")
                 .on_action(cx.listener(|this, _: &SendMail, _, cx| this.send_mail(cx)))
                 .on_action(cx.listener(|this, _: &SaveDraft, _, cx| this.save_draft(cx)))
                 .on_action(cx.listener(|this, _: &AttachFiles, _, cx| this.pick_files(cx)))
@@ -2885,6 +3037,14 @@ impl Nimbra {
         let Some(composer) = &mut self.compose else {
             return;
         };
+        // An address Reply all added and the user took out is theirs if it comes back: Reply
+        // leaves it then.
+        if let Some(choice) = &mut composer.answer {
+            let chips = &composer.chips;
+            choice
+                .added
+                .retain(|a| chips.iter().flatten().any(|c| c.eq_ignore_ascii_case(a)));
+        }
         composer.edits += 1;
         composer.saved = false;
         let (serial, edits) = (composer.serial, composer.edits);
@@ -3190,6 +3350,8 @@ impl Nimbra {
                         self.closed_drafts.push((id.clone(), composer));
                         let excess = self.closed_drafts.len().saturating_sub(8);
                         self.closed_drafts.drain(..excess);
+                    } else {
+                        self.keep_replaced(composer);
                     }
                 }
                 refresh = true;
@@ -3446,49 +3608,352 @@ impl Nimbra {
         };
         self.composer_gone(cx);
         composer.suggest = None;
-        let unsaved = composer.saving || (composer.dirty() && composer.has_content(cx));
-        if unsaved {
-            let serial = composer.serial;
-            // Saved through its own account's connection, which need not be the account
-            // shown. Without one yet (just after launch), it waits parked and is saved once
-            // that account connects (`save_waiting_drafts`).
-            let connected = self.client_for(composer.account.as_deref()).is_some();
-            self.parked.push((Parked::Closing, composer));
-            if connected {
-                self.save_composer(serial, false, cx);
-            }
-        } else if composer.draft_id.is_some() && composer.listed_as.is_none() {
-            // Saved already (as typing paused): in Drafts now all the same, its composer
-            // kept for Edit draft on that row until Drafts is listed again.
-            let serial = composer.serial;
-            self.parked.push((Parked::Closing, composer));
-            self.show_in_drafts(serial, cx);
-            if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
-                let (_, composer) = self.parked.remove(pos);
-                if let Some(id) = composer.listed_as.clone() {
-                    self.closed_drafts.retain(|(i, _)| *i != id);
-                    self.closed_drafts.push((id, composer));
-                    let excess = self.closed_drafts.len().saturating_sub(8);
-                    self.closed_drafts.drain(..excess);
+        let serial = composer.serial;
+        match composer.on_close(cx) {
+            OnClose::Save => {
+                // Saved through its own account's connection, which need not be the
+                // account shown. Without one yet (just after launch), it waits parked and is
+                // saved once that account connects (`save_waiting_drafts`).
+                let connected = self.client_for(composer.account.as_deref()).is_some();
+                self.parked.push((Parked::Closing, composer));
+                if connected {
+                    self.save_composer(serial, false, cx);
                 }
             }
-        } else if composer.draft_id.is_some()
-            && composer.saved_edits > 0
-            && !composer.listed_new
-            && composer.listed_as.is_some()
-        {
+            // Saved already (as typing paused): in Drafts now all the same, its composer
+            // kept for Edit draft on that row until Drafts is listed again.
+            OnClose::Show => {
+                self.parked.push((Parked::Closing, composer));
+                self.show_in_drafts(serial, cx);
+                if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
+                    let (_, composer) = self.parked.remove(pos);
+                    if let Some(id) = composer.listed_as.clone() {
+                        self.closed_drafts.retain(|(i, _)| *i != id);
+                        self.closed_drafts.push((id, composer));
+                        let excess = self.closed_drafts.len().saturating_sub(8);
+                        self.closed_drafts.drain(..excess);
+                    }
+                }
+            }
             // A draft from Drafts, its edits saved as typing paused: its row there still
             // has what it had when it was opened. Brought up to date, and read again.
-            let serial = composer.serial;
-            self.parked.push((Parked::Closing, composer));
-            self.show_in_drafts(serial, cx);
-            self.parked.retain(|(_, c)| c.serial != serial);
-            if self.mailbox.base() == View::Drafts {
-                self.load_selected(cx);
-                self.refresh(cx);
+            OnClose::Update => {
+                self.parked.push((Parked::Closing, composer));
+                self.show_in_drafts(serial, cx);
+                if let Some(pos) = self.parked.iter().position(|(_, c)| c.serial == serial) {
+                    let (_, composer) = self.parked.remove(pos);
+                    self.keep_replaced(composer);
+                }
+                if self.mailbox.base() == View::Drafts {
+                    self.load_selected(cx);
+                    self.refresh(cx);
+                }
             }
+            OnClose::Drop => {}
         }
         cx.notify();
+    }
+
+    /// Fills `composer` in as a `kind` answer to `source`: its subject, and a reply's
+    /// recipients and reply headers or a forward's files, with the message quoted under it.
+    fn fill_answer(
+        &self,
+        composer: &mut Composer,
+        kind: ComposeKind,
+        source: &Source,
+        cx: &mut Context<Self>,
+    ) {
+        use nimbra_core::composing;
+        let reply = matches!(kind, ComposeKind::Reply | ComposeKind::ReplyAll);
+        composer.answering = reply.then(|| source.key());
+        // Who "me" is: every address of the account the message is in (in All inboxes,
+        // not necessarily the one shown), its own and its aliases.
+        let account = source
+            .account
+            .clone()
+            .unwrap_or_else(|| self.account_id.clone());
+        let own = self.own_addresses(&account);
+        let answer = |answer, quoting: bool| {
+            composing::answer(
+                answer,
+                &composing::Source {
+                    subject: &source.subject,
+                    sender: &source.sender,
+                    header: &source.header,
+                    body: if quoting { &source.body } else { &[] },
+                    html: source.html.as_deref().filter(|_| quoting),
+                    reply_to: source.reply_to.clone(),
+                    fallback_to: source.fallback_to.clone(),
+                    fallback_all: &source.fallback_all,
+                },
+                &own,
+                &long_date(source.header.date_ms),
+                quoting && self.settings.quote_replies,
+            )
+        };
+        let answered = answer(kind.answer(), true);
+        composer
+            .subject
+            .update(cx, |input, cx| input.set(answered.subject, usize::MAX, cx));
+        // The message is quoted below, folded behind "•••": as its HTML when it has some
+        // (`message_html_quoting`), else as text. A forward's goes as it was, and its files
+        // go along: read from Gmail when it is saved or sent, and shown as chips, each with
+        // a button to leave it out. Forwarded as an attachment, nothing is quoted: its one
+        // file is the message as it arrived (`.eml`), read the same way.
+        composer.quoted = answered.quoted;
+        composer.quoted_html = answered.quoted_html;
+        if kind == ComposeKind::ForwardAsAttachment {
+            composer.kept = answered.kept;
+            return;
+        }
+        // Who Reply and Reply all fill in, for the switch between them: only the
+        // recipients are wanted, so nothing of the message goes in.
+        let bare = |list: &[String]| -> Vec<String> {
+            list.iter()
+                .flat_map(|a| mail::addresses(a).unwrap_or_default())
+                .collect()
+        };
+        let recipients = |kind: ComposeKind| {
+            let other = answer(kind.answer(), false);
+            [&other.to, &other.cc, &other.bcc].map(|l| bare(l))
+        };
+        composer.answer = ReplyChoice::new(
+            recipients(ComposeKind::Reply),
+            recipients(ComposeKind::ReplyAll),
+            kind == ComposeKind::ReplyAll,
+        );
+        if !reply {
+            composer.kept = answered.kept;
+            return;
+        }
+        // Each address in the field it was in (reply-all keeps Cc on Cc, and on my own
+        // message Bcc on Bcc), with the Cc and Bcc row open when either has one.
+        composer.show_cc |= !answered.cc.is_empty() || !answered.bcc.is_empty();
+        for (field, list) in [
+            (Field::To, &answered.to),
+            (Field::Cc, &answered.cc),
+            (Field::Bcc, &answered.bcc),
+        ] {
+            if list.is_empty() {
+                continue;
+            }
+            let text = list.join(", ");
+            if let Some(input) = composer.input(field) {
+                input.update(cx, |input, cx| input.set(text, usize::MAX, cx));
+            }
+            composer.chipify(field, true, cx);
+        }
+        composer.reply = answered.reply;
+    }
+
+    /// Makes the reply or forward being written the `kind` of answer its switch picked, or
+    /// Reply, Reply all or Forward on the message it answers. What was written, the files
+    /// added and the signature stay. Between Reply and Reply all only recipients change
+    /// (`switch_reply`); to or from Forward it is filled in again as that answer
+    /// (`fill_answer`): a forward goes to no one yet and takes the message's files, a reply
+    /// leaves them and goes to whom it answers.
+    pub(super) fn switch_answer(&mut self, kind: ComposeKind, cx: &mut Context<Self>) {
+        let Some(now) = self.compose.as_ref().and_then(Composer::answer_kind) else {
+            return;
+        };
+        if now == kind {
+            return;
+        }
+        if now != ComposeKind::Forward && kind != ComposeKind::Forward {
+            self.switch_reply(kind == ComposeKind::ReplyAll, cx);
+            return;
+        }
+        let Some(mut composer) = self.compose.take() else {
+            return;
+        };
+        let Some(source) = composer.answered.take() else {
+            self.compose = Some(composer);
+            return;
+        };
+        // A reply is from the address its message was sent to, as one opened as a reply is,
+        // unless From was picked in this composer. A forward keeps its From.
+        let from = (kind != ComposeKind::Forward && !composer.from_picked)
+            .then(|| self.reply_from(&source));
+        let fields = [Field::To, Field::Cc, Field::Bcc];
+        for field in fields {
+            if let Some(input) = composer.input(field) {
+                input.update(cx, |input, cx| input.set(String::new(), 0, cx));
+            }
+        }
+        composer.chips = Default::default();
+        composer.show_cc = false;
+        composer.kept.clear();
+        composer.reply = None;
+        composer.answer = None;
+        self.fill_answer(&mut composer, kind, &source, cx);
+        composer.answered = Some(source);
+        // The editor shows the new quote under what was written.
+        composer.load = Some(composer.html.clone());
+        for field in fields {
+            composer.sync_placeholder(field, cx);
+        }
+        self.compose = Some(composer);
+        // With the signature of the address it is now from, as when From changes.
+        if let Some(from) = from
+            && let Some(composer) = &mut self.compose
+            && composer.from != from
+        {
+            composer.from = from;
+            let account = self.compose_from().unwrap_or_default();
+            self.change_signature_to_from(&account);
+        }
+        self.composer_changed(cx);
+        cx.notify();
+    }
+
+    /// Makes the reply being written a reply to all (`to_all`) or a reply again, from its
+    /// switch or from Reply all and Reply on the message it answers. The message stays as it
+    /// is: Reply all adds who it fills in that the message is not to yet, each in its field;
+    /// Reply takes out only those, wherever they were moved since.
+    pub(super) fn switch_reply(&mut self, to_all: bool, cx: &mut Context<Self>) {
+        let Some(composer) = &mut self.compose else {
+            return;
+        };
+        let Some(mut choice) = composer.answer.take() else {
+            return;
+        };
+        if choice.to_all != to_all {
+            let fields = [Field::To, Field::Cc, Field::Bcc];
+            if to_all {
+                // On it already, as a pill or still typed: left as it is.
+                let mut present: Vec<String> = fields
+                    .iter()
+                    .flat_map(|f| {
+                        let typed = composer.recipients(*f, cx);
+                        typed
+                            .split([',', ';'])
+                            .map(|a| mail::address_of(a.trim()).to_lowercase())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect();
+                for (slot, list) in choice.all.iter().enumerate() {
+                    for address in list {
+                        if present.contains(&address.to_lowercase()) {
+                            continue;
+                        }
+                        present.push(address.to_lowercase());
+                        composer.chips[slot].push(address.clone());
+                        choice.added.push(address.clone());
+                    }
+                }
+                if !composer.chips[1].is_empty() || !composer.chips[2].is_empty() {
+                    composer.show_cc = true;
+                }
+            } else {
+                let added = std::mem::take(&mut choice.added);
+                for chips in &mut composer.chips {
+                    chips.retain(|c| !added.iter().any(|a| a.eq_ignore_ascii_case(c)));
+                }
+            }
+            choice.to_all = to_all;
+            for field in fields {
+                composer.sync_placeholder(field, cx);
+            }
+            composer.answer = Some(choice);
+            self.composer_changed(cx);
+        } else {
+            composer.answer = Some(choice);
+        }
+        cx.notify();
+    }
+
+    /// Puts the message being written here away for another one about to open in its place,
+    /// as Close does: saved to Drafts, an empty one dropped. One with something in it comes
+    /// back with Undo while the pill shows (`undo_replaced`).
+    fn replace_compose(&mut self, cx: &mut Context<Self>) {
+        let Some(composer) = &self.compose else {
+            return;
+        };
+        let serial = composer.serial;
+        // "Draft saved" and Undo only for what Close keeps in Drafts: one it drops (a reply
+        // or forward as it opened, a draft as it is in Drafts) has nothing to bring back.
+        let worth = composer.on_close(cx) != OnClose::Drop;
+        // Known before it closes, so a composer that closing lets go is kept (`keep_replaced`).
+        self.replaced = worth.then_some(Replaced {
+            serial,
+            desk: self.desk_at,
+            kept: None,
+        });
+        self.close_compose(cx);
+        let Some(replaced) = self.replaced.take() else {
+            return;
+        };
+        self.offer_undo(t!("compose-draft-saved"), cx);
+        // The message opening in its place takes ⌘Z for its own text.
+        if let Some(pill) = &self.undo_window {
+            pill.update(cx, |pill, cx| {
+                pill.keyless = true;
+                cx.notify();
+            });
+        }
+        self.replaced = Some(replaced);
+        // As long as the pill shows.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(UNDO_DELAY).await;
+            this.update(cx, |this, _| {
+                if this.replaced.as_ref().is_some_and(|r| r.serial == serial) {
+                    this.replaced = None;
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A closed composer that is let go: kept instead while Undo can bring it back
+    /// (`replace_compose`).
+    fn keep_replaced(&mut self, composer: Composer) {
+        if let Some(replaced) = &mut self.replaced
+            && replaced.serial == composer.serial
+        {
+            replaced.kept = Some(composer);
+        }
+    }
+
+    /// Undo after `replace_compose`: the message that took its place is put away in turn,
+    /// as Close does, and the one it replaced is back in its window, as it was.
+    pub(super) fn undo_replaced(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(replaced) = self.replaced.take() else {
+            return false;
+        };
+        // Its window has closed since: it stays in Drafts.
+        if replaced
+            .desk
+            .is_some_and(|window| !cx.windows().contains(&window))
+        {
+            return false;
+        }
+        let Replaced { serial, desk, kept } = replaced;
+        // Nothing left to bring back (no longer among Drafts' composers): Undo does
+        // nothing, and the message that took its place stays.
+        let there = kept.is_some()
+            || self.parked.iter().any(|(_, c)| c.serial == serial)
+            || self.closed_drafts.iter().any(|(_, c)| c.serial == serial);
+        if !there {
+            return true;
+        }
+        self.on_desk(desk, cx, move |this, cx| {
+            if this.compose.is_some() {
+                this.close_compose(cx);
+            }
+            if let Some(composer) = kept {
+                this.parked.push((Parked::Closing, composer));
+            } else if let Some(pos) = this
+                .closed_drafts
+                .iter()
+                .position(|(_, c)| c.serial == serial)
+            {
+                let (_, composer) = this.closed_drafts.remove(pos);
+                this.parked.push((Parked::Closing, composer));
+            }
+            this.unpark(serial, cx);
+        });
+        true
     }
 
     /// Saves the closed composers that waited for their account's connection: closed with
@@ -4028,7 +4493,8 @@ impl Nimbra {
         cx.notify();
     }
 
-    /// The keyboard to `stop`: a field, the body, From or the "Cc Bcc" button.
+    /// The keyboard to `stop`: a field, the body, From, Reply / Reply all or the "Cc Bcc"
+    /// button.
     pub(super) fn focus_stop(&mut self, stop: Stop, cx: &mut Context<Self>) {
         let field = match stop {
             Stop::To => Field::To,
@@ -4036,7 +4502,7 @@ impl Nimbra {
             Stop::Bcc => Field::Bcc,
             Stop::Subject => Field::Subject,
             Stop::Body => Field::Line(0),
-            Stop::From | Stop::ShowCc => {
+            Stop::From | Stop::Answer | Stop::ShowCc => {
                 if let Some(editor) = &self.editor {
                     editor.blur();
                 }
@@ -4044,10 +4510,10 @@ impl Nimbra {
                     return;
                 };
                 composer.suggest = None;
-                let button = if stop == Stop::From {
-                    &composer.from_focus
-                } else {
-                    &composer.cc_pill
+                let button = match stop {
+                    Stop::From => &composer.from_focus,
+                    Stop::Answer => &composer.answer_pill,
+                    _ => &composer.cc_pill,
                 };
                 self.pending_focus = Some(button.clone());
                 cx.notify();
@@ -4058,7 +4524,8 @@ impl Nimbra {
     }
 
     /// From `from`, `by` places along the composer's Tab order (1 next, -1 before);
-    /// `buttons` false skips From and the "Cc Bcc" button, for Return and the arrows.
+    /// `buttons` false skips From and the Reply / Reply all and "Cc Bcc" buttons, for Return
+    /// and the arrows.
     pub(super) fn step_stop(
         &mut self,
         from: Stop,
@@ -4072,6 +4539,7 @@ impl Nimbra {
         let places = Places {
             from: self.can_change_from(),
             cc: composer.show_cc,
+            answer: composer.answered.is_some(),
         };
         self.focus_stop(from.step(places, buttons, by), cx)
     }
@@ -4295,6 +4763,7 @@ impl Nimbra {
         let Some(composer) = &mut self.compose else {
             return;
         };
+        composer.from_picked = true;
         if from.as_deref() == Some(id.as_str()) {
             // Back to the account it is in: a change under way is called off.
             let called_off = composer.moving_to.take().is_some();
@@ -4338,7 +4807,7 @@ impl Nimbra {
                 .spawn(async move {
                     kept.into_iter()
                         .map(|att| {
-                            let bytes = client.download(&att.message_id, &att.attachment_id)?;
+                            let bytes = super::reading::download_attachment(&*client, &att)?;
                             let file = mail::OutgoingFile {
                                 name: att.name.clone(),
                                 mime: att.mime.clone(),
@@ -4614,16 +5083,15 @@ impl Nimbra {
                         .children(below),
                 )
         };
-        // To, Cc and Bcc each take a recipient dragged from another of them, tinted while
-        // one is over it.
+        // To, Cc and Bcc each take a recipient's pill dragged among them, tinted while one
+        // from another is over it.
         let takes = |row: Div, to: usize, cx: &mut Context<Self>| {
             let tint = t.hover;
-            row.can_drop(move |value, _, _| {
-                value
-                    .downcast_ref::<DraggedRecipient>()
-                    .is_none_or(|d| d.from != to)
-            })
-            .drag_over::<DraggedRecipient>(move |s, _, _, _| s.bg(tint))
+            row.drag_over::<DraggedRecipient>(
+                move |s, d, _, _| {
+                    if d.from == to { s } else { s.bg(tint) }
+                },
+            )
             .on_drop(cx.listener(move |this, dragged: &DraggedRecipient, _, cx| {
                 crate::glide::landed();
                 this.move_recipient(dragged, to, cx);
@@ -4654,13 +5122,67 @@ impl Nimbra {
                         dark: t.dark,
                     };
                     let face = self.recipient_face(&mail::address_of(address));
-                    // Dragged onto another of To, Cc and Bcc, it moves there
-                    // (`move_recipient`). A click on its × still takes it off: a drag
-                    // starts as it moves.
+                    // Dragged among To, Cc and Bcc, it moves where it is dropped
+                    // (`move_recipient`): over another pill, before or after it, as a line
+                    // shows. A click on its × still takes it off: a drag starts as it moves.
+                    let mark = composer
+                        .recipient_mark
+                        .filter(|m| m.0 == slot && m.1 == i && cx.has_active_drag());
+                    let accent = t.violet;
                     recipient_pill(t, face(), address)
                         .id(("recipient", slot * 1000 + i))
+                        .relative()
                         .on_drag(dragged, |dragged, grab, window, cx| {
                             crate::glide::start(dragged, grab, window, cx)
+                        })
+                        .on_drag_move(cx.listener(
+                            move |this, e: &gpui::DragMoveEvent<DraggedRecipient>, _, cx| {
+                                let Some(composer) = &mut this.compose else {
+                                    return;
+                                };
+                                let (b, p) = (e.bounds, e.event.position);
+                                // Over it, or over half the gap beside it.
+                                let over = p.y >= b.top()
+                                    && p.y < b.bottom()
+                                    && p.x >= b.left() - gpui::px(3.)
+                                    && p.x < b.right() + gpui::px(3.);
+                                let mark = if over {
+                                    let at = if p.x < b.center().x { i } else { i + 1 };
+                                    let d = e.drag(cx);
+                                    // Where the pill is already: no move, so no line.
+                                    let stays = d.from == slot
+                                        && composer.chips[slot]
+                                            .iter()
+                                            .position(|c| c.eq_ignore_ascii_case(&d.address))
+                                            .is_some_and(|w| at == w || at == w + 1);
+                                    (!stays).then_some((slot, i, at))
+                                } else if composer
+                                    .recipient_mark
+                                    .is_some_and(|m| m.0 == slot && m.1 == i)
+                                {
+                                    None
+                                } else {
+                                    return;
+                                };
+                                if composer.recipient_mark != mark {
+                                    composer.recipient_mark = mark;
+                                    cx.notify();
+                                }
+                            },
+                        ))
+                        .when_some(mark, |pill, m| {
+                            let line = div()
+                                .absolute()
+                                .top(dp(1.))
+                                .bottom(dp(1.))
+                                .w(dp(2.))
+                                .rounded_full()
+                                .bg(accent);
+                            pill.child(if m.2 == i {
+                                line.left(dp(-4.))
+                            } else {
+                                line.right(dp(-4.))
+                            })
                         })
                         .child(
                             div()
@@ -4730,6 +5252,100 @@ impl Nimbra {
                 }))
                 .into_any_element()
         });
+        // A reply's or forward's switch between Reply, Reply all and Forward
+        // (`switch_answer`): which it is, with its menu, a pill as "Cc Bcc" is.
+        let answer_pill = composer.answer_kind().map(|kind| {
+            let (hover, ring, bright, held) = (t.hover, t.border_strong, t.text, t.selected);
+            let accent = t.violet;
+            let anchor = composer.answer_anchor.clone();
+            let (name, label) = answer_label(kind);
+            div()
+                .id("reply-kind")
+                // A Tab stop, as "Cc Bcc" is: Space or Return opens its menu.
+                .key_context("ComposePill")
+                .track_focus(&composer.answer_pill)
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(dp(4.))
+                .pl(dp(7.))
+                .pr(dp(5.))
+                .py(dp(1.))
+                .rounded_full()
+                .border_1()
+                .border_color(t.border)
+                .text_size(dp(12.))
+                .text_color(t.text3)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover).border_color(ring).text_color(bright))
+                .active(move |s| s.bg(held))
+                .focus(move |s| s.border_color(accent).text_color(bright))
+                .tooltip(tip(t.dark, t!("compose-answer-tip"), ""))
+                .child(icon(name, 12., t.text3))
+                .child(label)
+                .child(icon("down", 10., t.text3))
+                // Where it is, for its menu to open under it from the keyboard.
+                .child(
+                    gpui::canvas(
+                        move |bounds, _, _| {
+                            anchor.set((
+                                from_screen(bounds.origin.x),
+                                from_screen(bounds.origin.y + bounds.size.height),
+                            ));
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top(dp(-1.))
+                    .left(dp(-1.))
+                    .right(dp(-1.))
+                    .bottom(dp(-1.)),
+                )
+                .on_action(cx.listener(|this, _: &PillOpen, window, cx| {
+                    if this.menu_open() {
+                        return;
+                    }
+                    let Some(composer) = &this.compose else {
+                        return;
+                    };
+                    let (left, bottom) = composer.answer_anchor.get();
+                    this.menu_at = (left, bottom + 4.);
+                    this.toggle_menu(Menu::Answer, window, cx);
+                }))
+                .on_action(cx.listener(|this, _: &PillNext, _, cx| {
+                    this.step_stop(Stop::Answer, 1, true, cx)
+                }))
+                .on_action(cx.listener(|this, _: &PillPrev, _, cx| {
+                    this.step_stop(Stop::Answer, -1, true, cx)
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        // Under the pointer, as the signature's menu is.
+                        this.menu_at = (
+                            from_screen(event.position.x) - 12.,
+                            from_screen(event.position.y) + 12.,
+                        );
+                        this.toggle_menu(Menu::Answer, window, cx);
+                    }),
+                )
+                .into_any_element()
+        });
+        let to_trailing = match (answer_pill, cc_toggle) {
+            (Some(answer), Some(cc)) => Some(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(dp(6.))
+                    .child(answer)
+                    .child(cc)
+                    .into_any_element(),
+            ),
+            (answer, cc) => answer.or(cc),
+        };
         // An arrow on the line between Cc and Bcc folds the two away again; only while both
         // are empty, so no recipient is ever hidden.
         let cc_empty = composer.chips[1].is_empty()
@@ -5365,7 +5981,7 @@ impl Nimbra {
                             &t!("compose-to"),
                             &composer.to,
                             pills(Field::To, cx),
-                            cc_toggle,
+                            to_trailing,
                             None,
                         ),
                         0,
@@ -6750,19 +7366,60 @@ mod tests {
             Vec::new(),
         ];
         // To → Bcc: gone from To, last in Bcc.
-        assert!(move_chip(&mut chips, 0, "ben@example.com", 2));
+        assert!(move_chip(&mut chips, 0, "ben@example.com", 2, None));
         assert_eq!(chips[0], ["ana@example.com"]);
         assert_eq!(chips[2], ["ben@example.com"]);
         // Already in the field it goes to: it is there once, and leaves where it was.
         chips[1].push(chip("ana@example.com"));
-        assert!(move_chip(&mut chips, 0, "ANA@example.com", 1));
+        assert!(move_chip(&mut chips, 0, "ANA@example.com", 1, None));
         assert!(chips[0].is_empty());
         assert_eq!(chips[1], ["Cy@example.com", "ana@example.com"]);
         // Dropped where it is, gone meanwhile, or nowhere: nothing changes.
-        assert!(!move_chip(&mut chips, 1, "cy@example.com", 1));
-        assert!(!move_chip(&mut chips, 0, "cy@example.com", 1));
-        assert!(!move_chip(&mut chips, 1, "cy@example.com", 3));
+        assert!(!move_chip(&mut chips, 1, "ana@example.com", 1, None));
+        assert!(!move_chip(&mut chips, 1, "cy@example.com", 1, Some(1)));
+        assert!(!move_chip(&mut chips, 0, "cy@example.com", 1, None));
+        assert!(!move_chip(&mut chips, 1, "cy@example.com", 3, None));
         assert_eq!(chips[1].len(), 2);
+        // Before a pill in another field.
+        assert!(move_chip(&mut chips, 2, "ben@example.com", 1, Some(1)));
+        assert_eq!(
+            chips[1],
+            ["Cy@example.com", "ben@example.com", "ana@example.com"]
+        );
+        assert!(chips[2].is_empty());
+    }
+
+    #[test]
+    fn a_dragged_recipient_reorders_within_its_field() {
+        let mut to = ["a@x.com", "b@x.com", "c@x.com"].map(String::from).to_vec();
+        let mut chips = [std::mem::take(&mut to), Vec::new(), Vec::new()];
+        // First to before the last, then to the end, then back to the front.
+        assert!(move_chip(&mut chips, 0, "a@x.com", 0, Some(2)));
+        assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
+        assert!(move_chip(&mut chips, 0, "b@x.com", 0, Some(3)));
+        assert_eq!(chips[0], ["a@x.com", "c@x.com", "b@x.com"]);
+        assert!(move_chip(&mut chips, 0, "b@x.com", 0, Some(0)));
+        assert_eq!(chips[0], ["b@x.com", "a@x.com", "c@x.com"]);
+    }
+
+    #[test]
+    fn a_recipient_dropped_on_itself_or_beside_its_place_keeps_the_order() {
+        let mut chips = [
+            ["a@x.com", "b@x.com", "c@x.com"].map(String::from).to_vec(),
+            Vec::new(),
+            Vec::new(),
+        ];
+        // On no place in its own field (its own pill, or the half of a neighbour next
+        // to it, shows no line), or just before or after itself: nothing moves.
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, None));
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, Some(0)));
+        assert!(!move_chip(&mut chips, 0, "a@x.com", 0, Some(1)));
+        assert!(!move_chip(&mut chips, 0, "b@x.com", 0, None));
+        assert_eq!(chips[0], ["a@x.com", "b@x.com", "c@x.com"]);
+        // On no place in another field: at its end.
+        assert!(move_chip(&mut chips, 0, "a@x.com", 1, None));
+        assert_eq!(chips[0], ["b@x.com", "c@x.com"]);
+        assert_eq!(chips[1], ["a@x.com"]);
     }
 
     #[test]
@@ -6923,6 +7580,7 @@ mod tests {
 
     fn account_with(email: &str, aliases: &[(&str, &str)]) -> crate::settings::AccountRef {
         let mut account = crate::settings::AccountRef {
+            mailboxes: Default::default(),
             shared_mailboxes: Vec::new(),
             space: None,
             nickname: String::new(),
@@ -7072,7 +7730,18 @@ mod tests {
 
     /// Every place Tab reaches from To, in order, back to To.
     fn tab_walk(from: bool, cc: bool, by: isize) -> Vec<Stop> {
-        let places = Places { from, cc };
+        tab_walk_with(
+            Places {
+                from,
+                cc,
+                answer: false,
+            },
+            by,
+        )
+    }
+
+    /// Every place Tab reaches from To with `places`, in order, back to To.
+    fn tab_walk_with(places: Places, by: isize) -> Vec<Stop> {
         let mut walk = vec![Stop::To];
         loop {
             let next = walk[walk.len() - 1].step(places, true, by);
@@ -7096,10 +7765,12 @@ mod tests {
             Places {
                 from: false,
                 cc: false,
+                answer: false,
             },
             Places {
                 from: true,
                 cc: true,
+                answer: false,
             },
         );
         assert_eq!(To.step(one, true, -1), Body);
@@ -7110,15 +7781,41 @@ mod tests {
     }
 
     #[test]
+    fn tab_stops_on_a_replys_switch_between_to_and_cc_bcc() {
+        use Stop::*;
+        let reply = |cc| Places {
+            from: false,
+            cc,
+            answer: true,
+        };
+        assert_eq!(
+            tab_walk_with(reply(false), 1),
+            [To, Answer, ShowCc, Subject, Body]
+        );
+        assert_eq!(
+            tab_walk_with(reply(true), 1),
+            [To, Answer, Cc, Bcc, Subject, Body]
+        );
+        assert_eq!(
+            tab_walk_with(reply(false), -1),
+            [To, Body, Subject, ShowCc, Answer]
+        );
+        // Return and the arrows go field to field, past it.
+        assert_eq!(To.step(reply(false), false, 1), Subject);
+    }
+
+    #[test]
     fn return_and_arrows_skip_the_buttons() {
         use Stop::*;
         let hidden = Places {
             from: true,
             cc: false,
+            answer: false,
         };
         let shown = Places {
             from: true,
             cc: true,
+            answer: false,
         };
         assert_eq!(To.step(hidden, false, 1), Subject);
         assert_eq!(To.step(shown, false, 1), Cc);
@@ -7624,14 +8321,14 @@ mod window_tests {
         let (_one, nimbra, cx) = forward_gone(&mut app, fake.clone());
         write_new(cx, "mira@example.com", "Lunch", "See you at noon");
         forwarding(&nimbra, cx);
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         let undo = undo_time(&nimbra, cx);
         wait(cx, undo);
         assert!(open(&nimbra, cx), "not sent: back in its composer");
         assert!(sent(&fake).is_empty());
         assert_eq!(kept(&nimbra, cx), Some(0));
         assert_eq!(error(&nimbra, cx), Some(t!("compose-forwarded-gone")));
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         wait(cx, undo);
         assert!(!open(&nimbra, cx));
         assert_eq!(sent(&fake), lunch());
@@ -7644,7 +8341,7 @@ mod window_tests {
         let (_one, nimbra, cx) = forward_gone(&mut app, fake.clone());
         write_new(cx, "mira@example.com", "Lunch", "See you at noon");
         forwarding(&nimbra, cx);
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         cx.run_until_parked();
         // Another message is being written when it fails: no room to bring it back.
         cx.simulate_keystrokes("c");
@@ -7674,7 +8371,7 @@ mod window_tests {
         write_new(cx, "mira@example.com", "Lunch", "The menu is attached");
         drop_on(&nimbra, cx, vec![file("menu.txt", b"soup")]);
         assert_eq!(error(&nimbra, cx), None);
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         let undo = undo_time(&nimbra, cx);
         wait(cx, undo);
         let files: Vec<(String, Vec<u8>)> = fake
@@ -7719,7 +8416,7 @@ mod window_tests {
         let mut app = gpui::TestAppContext::single();
         let (_one, nimbra, cx) = signed_in(&mut app, fake.clone());
         write_new(cx, "mira at example", "Lunch", "See you at noon");
-        cx.simulate_keystrokes("cmd-enter");
+        cx.simulate_keystrokes("secondary-enter");
         wait(cx, Duration::from_secs(30));
         assert!(sent(&fake).is_empty());
         assert!(open(&nimbra, cx), "left open to put right");

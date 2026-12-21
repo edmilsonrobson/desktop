@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = M’avertir des nouveaux messages
 settings-mute-new-mail = Désactiver les notifications de nouveaux messages
+settings-mute-spaces = Espaces en sourdine
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Désactivées pour Nimbra dans { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Afficher la photo des expéditeurs
 settings-notification-buttons = Boutons des notifications
 settings-badge = Pastille sur l’icône
 settings-badge-counts = Nombre dans la pastille
+settings-badge-spaces = Espaces dans la pastille
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Nom
 settings-account-nickname-detail = Affiché dans la barre latérale à la place de l’adresse. Jamais envoyé.
 settings-account-color = Couleur
 settings-account-color-detail = Teinte la sélection dans la barre latérale quand ce compte est affiché.
+settings-account-avatar-color = Couleur de l’avatar
+settings-account-avatar-color-detail = Derrière vos initiales partout où il n’y a pas de photo, y compris sur vos e-mails.
+settings-mailbox-behaviors = Comportements des boîtes
+settings-mailbox-behavior = Comportement de la boîte
+settings-mailbox-archive = Archives
+settings-mailbox-trash = Corbeille
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Envoyés
+settings-mailbox-drafts = Brouillons
+settings-mailbox-server = Par défaut du serveur
+settings-mailbox-default = { $name } (par défaut)
+settings-mailbox-all-mail = Tous les messages
+settings-mailbox-gmail-detail = L’archivage peut aussi ajouter un libellé. Gmail garde ses propres Corbeille, Spam, Envoyés et Brouillons.
+settings-mailbox-missing = Le dossier choisi n’est plus sur le serveur, celui par défaut est donc utilisé.
+settings-mailbox-emptied = Le vider supprime définitivement tout ce qu’il contient.
+settings-mailbox-trash-title = Utiliser « { $folder } » comme Corbeille ?
+settings-mailbox-spam-title = Utiliser « { $folder } » comme Spam ?
+settings-mailbox-use-trash = Utiliser comme Corbeille
+settings-mailbox-use-spam = Utiliser comme Spam
 # The group title above signing in again.
 settings-account-sign-in = Connexion
 settings-account-change-servers = Modifier les serveurs

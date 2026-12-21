@@ -104,6 +104,7 @@ actions-menu-original = Originalvy
 actions-menu-forward-attachment = Vidarebefordra som bilaga
 actions-menu-print-conversation = Skriv ut konversationen
 actions-menu-print = Skriv ut
+actions-menu-avatar-color = Avatarfärg
 actions-menu-block-name = Blockera { $name }
 actions-menu-unblock-name = Avblockera { $name }
 actions-menu-delete-message = Radera det här meddelandet

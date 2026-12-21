@@ -431,6 +431,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = 新着メールを通知
 settings-mute-new-mail = 新着メールの通知をミュート
+settings-mute-spaces = スペースをミュート
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = { -notification-settings }でNimbraの通知がオフになっています。
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -473,6 +474,7 @@ settings-notification-pictures = 送信者の画像を表示
 settings-notification-buttons = 通知のボタン
 settings-badge = アプリアイコンにバッジを表示
 settings-badge-counts = バッジの数
+settings-badge-spaces = バッジに含めるスペース
 
 # Settings › Privacy & Security
 
@@ -605,6 +607,25 @@ settings-account-nickname = 名前
 settings-account-nickname-detail = サイドバーでアドレスの代わりに表示されます。送信されることはありません。
 settings-account-color = カラー
 settings-account-color-detail = このアカウントの表示中、サイドバーの選択をこの色で示します。
+settings-account-avatar-color = アバターの色
+settings-account-avatar-color-detail = 写真がない場所でイニシャルの背景に使われます。自分のメールにも反映されます。
+settings-mailbox-behaviors = メールボックスの動作
+settings-mailbox-behavior = メールボックスの動作
+settings-mailbox-archive = アーカイブ
+settings-mailbox-trash = ゴミ箱
+settings-mailbox-spam = 迷惑メール
+settings-mailbox-sent = 送信済み
+settings-mailbox-drafts = 下書き
+settings-mailbox-server = サーバーの既定
+settings-mailbox-default = { $name }（既定）
+settings-mailbox-all-mail = すべてのメール
+settings-mailbox-gmail-detail = アーカイブ時にラベルを付けることもできます。ゴミ箱、迷惑メール、送信済み、下書きは Gmail のものが使われます。
+settings-mailbox-missing = 選んだフォルダがサーバーにないため、既定のものが使われます。
+settings-mailbox-emptied = 空にすると、このフォルダ内のすべてが完全に削除されます。
+settings-mailbox-trash-title = 「{ $folder }」をゴミ箱として使いますか？
+settings-mailbox-spam-title = 「{ $folder }」を迷惑メールとして使いますか？
+settings-mailbox-use-trash = ゴミ箱として使う
+settings-mailbox-use-spam = 迷惑メールとして使う
 # The group title above signing in again.
 settings-account-sign-in = サインイン
 settings-account-change-servers = サーバを変更

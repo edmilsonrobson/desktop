@@ -444,6 +444,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Notificar novos e-mails
 settings-mute-new-mail = Silenciar notificações de novos e-mails
+settings-mute-spaces = Silenciar espaços
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Desativadas para o Nimbra em { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -486,6 +487,7 @@ settings-notification-pictures = Mostrar fotos dos remetentes
 settings-notification-buttons = Botões das notificações
 settings-badge = Indicador no ícone do app
 settings-badge-counts = Contagem do indicador
+settings-badge-spaces = Espaços no indicador
 
 # Settings › Privacy & Security
 
@@ -623,6 +625,25 @@ settings-account-nickname = Nome
 settings-account-nickname-detail = Mostrado na barra lateral no lugar do endereço. Nunca é enviado.
 settings-account-color = Cor
 settings-account-color-detail = Colore o que está selecionado na barra lateral enquanto esta conta aparece.
+settings-account-avatar-color = Cor do avatar
+settings-account-avatar-color-detail = Atrás das suas iniciais onde não houver foto, também nos seus e-mails.
+settings-mailbox-behaviors = Comportamento das caixas
+settings-mailbox-behavior = Comportamento da caixa
+settings-mailbox-archive = Arquivo
+settings-mailbox-trash = Lixeira
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Enviados
+settings-mailbox-drafts = Rascunhos
+settings-mailbox-server = Padrão do servidor
+settings-mailbox-default = { $name } (padrão)
+settings-mailbox-all-mail = Todos os e-mails
+settings-mailbox-gmail-detail = Arquivar também pode adicionar um marcador. O Gmail mantém sua própria Lixeira, Spam, Enviados e Rascunhos.
+settings-mailbox-missing = A pasta escolhida não está mais no servidor, então o padrão é usado.
+settings-mailbox-emptied = Esvaziar apaga para sempre tudo nesta pasta.
+settings-mailbox-trash-title = Usar “{ $folder }” como Lixeira?
+settings-mailbox-spam-title = Usar “{ $folder }” como Spam?
+settings-mailbox-use-trash = Usar como Lixeira
+settings-mailbox-use-spam = Usar como Spam
 # The group title above signing in again.
 settings-account-sign-in = Login
 settings-account-change-servers = Alterar servidores

@@ -436,6 +436,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Γνωστοποίηση για νέα μηνύματα
 settings-mute-new-mail = Σίγαση ειδοποιήσεων για νέα μηνύματα
+settings-mute-spaces = Σίγαση χώρων
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Απενεργοποιημένες για το Nimbra στις { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -478,6 +479,7 @@ settings-notification-pictures = Εμφάνιση εικόνων αποστολ�
 settings-notification-buttons = Κουμπιά γνωστοποιήσεων
 settings-badge = Σήμα στο εικονίδιο εφαρμογής
 settings-badge-counts = Πλήθος στο σήμα
+settings-badge-spaces = Χώροι στο σήμα
 
 # Settings › Privacy & Security
 
@@ -615,6 +617,25 @@ settings-account-nickname = Όνομα
 settings-account-nickname-detail = Εμφανίζεται στην πλαϊνή στήλη αντί για τη διεύθυνση. Δεν αποστέλλεται ποτέ.
 settings-account-color = Χρώμα
 settings-account-color-detail = Χρωματίζει την επιλογή στην πλαϊνή στήλη όσο εμφανίζεται αυτός ο λογαριασμός.
+settings-account-avatar-color = Χρώμα avatar
+settings-account-avatar-color-detail = Πίσω από τα αρχικά σας όπου δεν υπάρχει φωτογραφία, και στα δικά σας μηνύματα.
+settings-mailbox-behaviors = Συμπεριφορές γραμματοκιβωτίου
+settings-mailbox-behavior = Συμπεριφορά γραμματοκιβωτίου
+settings-mailbox-archive = Αρχείο
+settings-mailbox-trash = Κάδος
+settings-mailbox-spam = Ανεπιθύμητα
+settings-mailbox-sent = Απεσταλμένα
+settings-mailbox-drafts = Πρόχειρα
+settings-mailbox-server = Προεπιλογή διακομιστή
+settings-mailbox-default = { $name } (προεπιλογή)
+settings-mailbox-all-mail = Όλα τα μηνύματα
+settings-mailbox-gmail-detail = Η αρχειοθέτηση μπορεί να προσθέσει και ετικέτα. Το Gmail κρατά τα δικά του Κάδο, Ανεπιθύμητα, Απεσταλμένα και Πρόχειρα.
+settings-mailbox-missing = Ο φάκελος που επιλέχθηκε δεν υπάρχει πια στον διακομιστή, οπότε χρησιμοποιείται η προεπιλογή.
+settings-mailbox-emptied = Το άδειασμα διαγράφει οριστικά ό,τι υπάρχει σε αυτόν τον φάκελο.
+settings-mailbox-trash-title = Να χρησιμοποιηθεί το «{ $folder }» ως Κάδος;
+settings-mailbox-spam-title = Να χρησιμοποιηθεί το «{ $folder }» για Ανεπιθύμητα;
+settings-mailbox-use-trash = Χρήση ως Κάδος
+settings-mailbox-use-spam = Χρήση για Ανεπιθύμητα
 # The group title above signing in again.
 settings-account-sign-in = Σύνδεση
 settings-account-change-servers = Αλλαγή διακομιστών

@@ -104,6 +104,7 @@ actions-menu-original = Originalansicht
 actions-menu-forward-attachment = Als Anhang weiterleiten
 actions-menu-print-conversation = Konversation drucken
 actions-menu-print = Drucken
+actions-menu-avatar-color = Avatarfarbe
 actions-menu-block-name = { $name } blockieren
 actions-menu-unblock-name = { $name } nicht mehr blockieren
 actions-menu-delete-message = Diese Nachricht löschen

@@ -70,6 +70,7 @@ compose-save-draft = Guardar borrador
 
 # Notices and errors
 compose-draft-discarded = Borrador descartado
+compose-draft-saved = Borrador guardado
 compose-desk-busy = Termina primero el mensaje de esa ventana y luego vuelve a colocar este.
 compose-not-connected = Esa cuenta aún no está conectada. Vuelve a intentarlo en un momento.
 compose-sample-mode-drafts = Modo de muestra: los borradores no se guardan.
@@ -142,3 +143,7 @@ compose-image-remove = Quitar
 compose-forgot-attachment = Escribiste «{ $word }», pero no hay nada adjunto. ¿Querías adjuntar archivos?
 compose-send-anyway = Enviar de todos modos
 compose-attachment-words = adjunto, adjunta, adjuntos, adjuntas, archivo adjunto, te adjunto
+compose-answer-reply = Responder
+compose-answer-reply-all = Responder a todos
+compose-answer-forward = Reenviar
+compose-answer-tip = Responder, responder a todos o reenviar

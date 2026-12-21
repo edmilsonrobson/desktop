@@ -1269,28 +1269,75 @@ impl Nimbra {
     /// Moves the sidebar's counts (and the Dock badge) at once for `change` to the thread in
     /// this row, as its row moves, before Gmail's own numbers come back with the next check.
     /// Called before the row itself changes.
+    /// What a change that can move Drafts' count moved it by is kept for Undo (`drafted`),
+    /// which takes back as much (`recount_back`).
     pub(super) fn recount(&mut self, index: usize, change: mail::Change) {
         if let Some(mail) = self.mails.get(index).cloned() {
-            self.recount_mail(&mail, change);
+            let drafts = self.recount_with(&mail, change, None);
+            // Only the last change is undone: one that cannot move Drafts leaves nothing.
+            if let Some(key) = self.undo_key(index) {
+                if moves_drafts(change) {
+                    self.drafted.insert(key, drafts);
+                } else {
+                    self.drafted.remove(&key);
+                }
+            }
+        }
+    }
+
+    /// `recount` for Undo putting a thread back with `change`: Drafts' count moves back by
+    /// what the change undone moved it by (`drafted`), never more, so a draft that was not
+    /// counted (deleted before, or the count at zero already) does not come back.
+    pub(super) fn recount_back(&mut self, index: usize, change: mail::Change) {
+        let drafts = self
+            .undo_key(index)
+            .filter(|_| moves_drafts(change))
+            .and_then(|key| self.drafted.remove(&key))
+            .map(|moved| -moved);
+        if let Some(mail) = self.mails.get(index).cloned() {
+            self.recount_with(&mail, change, drafts);
         }
     }
 
     /// The same for a thread by its row's copy, listed or not (a message window's).
     pub(super) fn recount_mail(&mut self, mail: &Mail, change: mail::Change) {
+        self.recount_with(mail, change, None);
+    }
+
+    /// `recount_mail`, with Drafts' count moved by `drafts` when given rather than as
+    /// `change` would. What it moved Drafts' count by.
+    fn recount_with(&mut self, mail: &Mail, change: mail::Change, drafts: Option<i32>) -> i32 {
         let inbox = mail.labels.iter().any(|l| l == "INBOX")
             || (mail.labels.is_empty() && inbox_like(self.mailbox));
         let mut labels = mail.labels.clone();
+        let mut messages = &mail.message_labels[..];
         // Every row in Drafts is a draft, whatever its labels say; every row in Spam is spam.
-        if self.mailbox.base() == View::Drafts && !labels.iter().any(|l| l == "DRAFT") {
-            labels.push("DRAFT".into());
+        if self.mailbox.base() == View::Drafts {
+            if !labels.iter().any(|l| l == "DRAFT") {
+                labels.push("DRAFT".into());
+            }
+            if !crate::tally::in_drafts(messages, &["TRASH", "SPAM"]) {
+                messages = &[];
+            }
         }
         if self.mailbox.base() == View::Spam && !labels.iter().any(|l| l == "SPAM") {
             labels.push("SPAM".into());
         }
         let account = self.account_of(mail).to_string();
         let folders = self.not_gmail(&account);
-        let moves = crate::tally::moves(&labels, mail.unread, inbox, folders, change);
-        self.shift_counts(&account, &moves);
+        let mut moves = crate::tally::moves(&labels, messages, mail.unread, inbox, folders, change);
+        if let Some(drafts) = drafts {
+            moves.retain(|(label, _, _)| label != "DRAFT");
+            if drafts != 0 {
+                moves.push(("DRAFT".to_string(), 0, drafts));
+            }
+        }
+        let moved = self
+            .shift_counts(&account, &moves)
+            .iter()
+            .filter(|(label, _, _)| label == "DRAFT")
+            .map(|(_, _, total)| total)
+            .sum();
         // The badge's count of the account's own folders, when it counts them. A thread put
         // away in Blocked is never in it.
         let names = if account == self.account_id {
@@ -1310,32 +1357,43 @@ impl Nimbra {
             *count = count.saturating_add_signed(elsewhere);
             self.tally.touch(&account);
         }
+        moved
     }
 
     /// Moves `account`'s counts by (label id, unread, total), in every place they are kept:
     /// `counts` for the account shown, the others' inbox number and the counts their last
     /// listing in every account's mailboxes found. A count asked for before this is older.
-    pub(super) fn shift_counts(&mut self, account: &str, moves: &[(String, i32, i32)]) {
+    /// What each count moved by in the sidebar's counts of the account (`tally::shift`).
+    pub(super) fn shift_counts(
+        &mut self,
+        account: &str,
+        moves: &[(String, i32, i32)],
+    ) -> Vec<(String, i32, i32)> {
         if moves.is_empty() {
-            return;
+            return Vec::new();
         }
         self.tally.touch(account);
+        let shifted = |counts: &mut crate::tally::Counts| {
+            moves
+                .iter()
+                .map(|(label, unread, total)| {
+                    let (unread, total) = crate::tally::shift(counts, label, *unread, *total);
+                    (label.clone(), unread, total)
+                })
+                .collect()
+        };
         if account == self.account_id {
-            for (label, unread, total) in moves {
-                crate::tally::shift(&mut self.counts, label, *unread, *total);
-            }
-            return;
+            return shifted(&mut self.counts);
         }
         if let Some(count) = self.account_unread.get_mut(account) {
             for (_, unread, _) in moves.iter().filter(|(label, _, _)| label == "INBOX") {
                 *count = count.saturating_add_signed(*unread);
             }
         }
-        if let Some(counts) = self.account_counts.get_mut(account) {
-            for (label, unread, total) in moves {
-                crate::tally::shift(counts, label, *unread, *total);
-            }
-        }
+        self.account_counts
+            .get_mut(account)
+            .map(shifted)
+            .unwrap_or_default()
     }
 
     /// Marks a thread read or unread, here and in Gmail.
@@ -1823,6 +1881,7 @@ impl Nimbra {
         let typing = self.compose.is_some() && self.compose_host.is_none();
         !typing
             && (self.held_back().is_some()
+                || self.replaced.is_some()
                 || self.assistant_send_held()
                 || self.undo_unscheduled.is_some()
                 || self.undo_in_place.is_some()
@@ -1842,6 +1901,10 @@ impl Nimbra {
             return;
         }
         self.close_undo(cx);
+        // A message put away for another one that opened in its place.
+        if self.undo_replaced(cx) {
+            return;
+        }
         // A message being sent or a discarded draft comes back first.
         if let Some(serial) = self.held_back() {
             if let Some(at) = self.sends.iter().position(|j| j.composer == Some(serial)) {
@@ -1894,7 +1957,7 @@ impl Nimbra {
 
     /// What Undo knows the thread in row `index` by: its id, and its own account (in All
     /// inboxes, two accounts can have a thread of the same id).
-    fn undo_key(&self, index: usize) -> Option<ThreadKey> {
+    pub(super) fn undo_key(&self, index: usize) -> Option<ThreadKey> {
         let mail = self.mails.get(index)?;
         Some((mail.id.clone()?, self.account_of(mail).to_string()))
     }
@@ -1964,7 +2027,7 @@ impl Nimbra {
         let left = key.as_ref().and_then(|key| self.left_label.remove(key));
         // Counted back once the label it was moved to is off again, as it was before.
         if let Some(inverse) = change.inverse() {
-            self.recount(index, inverse);
+            self.recount_back(index, inverse);
             match &left {
                 Some((label, _)) => self.back_to_label(index, label.clone(), cx),
                 None => self.sync(index, inverse, false, cx),
@@ -2391,6 +2454,15 @@ pub(super) fn bin_name(bin: mail::Bin) -> SharedString {
         mail::Bin::Spam => t!("actions-bin-spam"),
         mail::Bin::Trash => t!("actions-bin-trash"),
     }
+}
+
+/// A change that can move Drafts' count (`tally::drafts`), whose move Undo takes back as
+/// it was (`Nimbra::drafted`).
+fn moves_drafts(change: mail::Change) -> bool {
+    matches!(
+        change,
+        mail::Change::Trash | mail::Change::Spam | mail::Change::Untrash | mail::Change::NotSpam
+    )
 }
 
 #[cfg(test)]

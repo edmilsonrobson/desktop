@@ -70,6 +70,7 @@ compose-save-draft = 存储草稿
 
 # Notices and errors
 compose-draft-discarded = 草稿已丢弃
+compose-draft-saved = 草稿已存储
 compose-desk-busy = 请先在那个窗口中完成邮件，然后再放回这封邮件。
 compose-not-connected = 该账户尚未连接。请稍后再试。
 compose-sample-mode-drafts = 示例模式：不会存储草稿。
@@ -141,3 +142,7 @@ compose-image-remove = 移除
 compose-forgot-attachment = 你写了“{ $word }”，但没有附件。要添加文件吗？
 compose-send-anyway = 仍然发送
 compose-attachment-words = 附件, 附上, 见附件, 已附上
+compose-answer-reply = 回复
+compose-answer-reply-all = 全部回复
+compose-answer-forward = 转发
+compose-answer-tip = 回复、全部回复或转发

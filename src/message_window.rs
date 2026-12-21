@@ -434,12 +434,14 @@ impl Nimbra {
             source
         });
         // Written in this window's own composer (`desk.rs`), whatever is being written in
-        // the others. One already open here stays as it is: `open_compose_from` leaves it.
+        // the others. One already open here gives way (`open_compose_from`).
         self.on_desk(Some(here), cx, |this, cx| {
-            if this.compose.is_some() {
+            let before = this.compose.as_ref().map(|c| c.serial);
+            this.open_compose_from(kind, source, cx);
+            // Left as it was (the message its reply answers): nothing more to fill in.
+            if this.compose.as_ref().map(|c| c.serial) == before {
                 return;
             }
-            this.open_compose_from(kind, source, cx);
             if from_file && let Some(composer) = &mut this.compose {
                 let read = composer
                     .kept

@@ -463,6 +463,7 @@ settings-shortcuts-preset-detail =
 
 settings-notify = Upozorňovat na novou poštu
 settings-mute-new-mail = Ztlumit oznámení o nové poště
+settings-mute-spaces = Ztlumit prostory
 # Under a switch the system's settings keep from working.
 settings-notifications-blocked = Pro Nimbru vypnuto v: { -notification-settings }.
 # Setup in the macOS Notifications pane. Allow Notifications is the system switch.
@@ -505,6 +506,7 @@ settings-notification-pictures = Zobrazovat obrázky odesílatelů
 settings-notification-buttons = Tlačítka oznámení
 settings-badge = Odznak na ikoně aplikace
 settings-badge-counts = Počty v odznaku
+settings-badge-spaces = Prostory v odznaku
 
 # Settings › Privacy & Security
 
@@ -677,6 +679,25 @@ settings-account-nickname = Název
 settings-account-nickname-detail = Zobrazuje se v postranním panelu místo adresy. Nikdy se neodesílá.
 settings-account-color = Barva
 settings-account-color-detail = Obarví výběr v postranním panelu, když je zobrazen tento účet.
+settings-account-avatar-color = Barva avataru
+settings-account-avatar-color-detail = Za vašimi iniciálami všude, kde chybí fotka, i u vaší pošty.
+settings-mailbox-behaviors = Chování schránek
+settings-mailbox-behavior = Chování schránky
+settings-mailbox-archive = Archiv
+settings-mailbox-trash = Koš
+settings-mailbox-spam = Spam
+settings-mailbox-sent = Odeslané
+settings-mailbox-drafts = Koncepty
+settings-mailbox-server = Výchozí serveru
+settings-mailbox-default = { $name } (výchozí)
+settings-mailbox-all-mail = Všechny zprávy
+settings-mailbox-gmail-detail = Archivace může přidat i štítek. Gmail si ponechává vlastní Koš, Spam, Odeslané a Koncepty.
+settings-mailbox-missing = Vybraná složka už na serveru není, proto se použije výchozí.
+settings-mailbox-emptied = Vysypáním se vše v této složce trvale smaže.
+settings-mailbox-trash-title = Použít „{ $folder }“ jako Koš?
+settings-mailbox-spam-title = Použít „{ $folder }“ jako Spam?
+settings-mailbox-use-trash = Použít jako Koš
+settings-mailbox-use-spam = Použít jako Spam
 # The group title above signing in again.
 settings-account-sign-in = Přihlášení
 settings-account-change-servers = Změnit servery

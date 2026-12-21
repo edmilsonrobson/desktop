@@ -9,23 +9,20 @@ mod refresh;
 
 use super::*;
 use nimbra_core::listing;
-use nimbra_core::mailstore::{self, Backfill, MailStore, Pace, Window};
-use std::time::Instant;
+use nimbra_core::mailstore::{self, Backfill, MailStore, Pace, Stalled, Window};
+use std::time::{Instant, SystemTime};
 
 /// How often what is kept is trimmed to the window and the budget while Nimbra runs.
 const UPKEEP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The fill's pace for Gmail over IMAP once its rows are listed, which has no quota of
-/// Nimbra's own to space it (the Gmail API's has): a step a minute rather than a second.
-/// Such a step is 10 conversations' whole messages, attachments too; listing (50 rows a
-/// step) is cheap and keeps the usual pace (`repace_fills`). Gmail allows an account about
-/// 2,500 MB of IMAP downloads a day and holds it back for hours past that: 1,440 steps of
-/// 10 conversations stays under it while a conversation averages less than about 170 KB.
-/// A 100,000-message account filling at a step a second ran into it.
-// ponytail: a fixed pause, so an attachment-heavy mailbox can still reach the limit (the cooldown then waits it out); a byte budget per day in nimbra-core's fill is the real fix.
+/// The fill's pace for Gmail over IMAP, which has no quota of Nimbra's own to space it (the
+/// Gmail API's has): Gmail allows an account about 2,500 MB of IMAP downloads a day and
+/// holds it back for hours past that, so the fill downloads at most 2,000 MiB (about
+/// 2,100 MB) in any 24 hours (`Pace::daily_bytes`, kept in the account's store), leaving
+/// room for the mail you open and other apps. Under it, the usual pace.
 const GMAIL_IMAP_PACE: Pace = Pace {
-    pause: Duration::from_secs(60),
-    longest_wait: Duration::from_secs(10 * 60),
+    daily_bytes: Some(2_000 * 1024 * 1024),
+    ..Pace::DEFAULT
 };
 
 /// A page of the store's rows asked for at once while scrolling.
@@ -265,10 +262,62 @@ pub(super) fn fill_fraction(progress: &mailstore::Progress) -> Option<f32> {
         .then(|| progress.with_messages as f32 / total as f32)
 }
 
+/// Why a fill waits, and when it tries again, for under its bar: the mail service holding
+/// the account back (`cooling`, the app's own wait, which pauses it), else why its last step
+/// failed (`Progress::stalled`). `None` while it goes, and once done.
+pub(super) fn paused_note(
+    progress: &mailstore::Progress,
+    cooling: Option<Duration>,
+) -> Option<String> {
+    if progress.done {
+        return None;
+    }
+    let (why, at) = match cooling.filter(|_| progress.paused) {
+        Some(left) => (Stalled::SlowDown, Some(SystemTime::now() + left)),
+        None => (progress.stalled?, progress.retry_at),
+    };
+    let why = match why {
+        Stalled::Offline => t!("app-kept-paused-offline"),
+        Stalled::SignedOut => t!("app-kept-paused-signed-out"),
+        Stalled::SlowDown => t!("app-kept-paused-slow-down"),
+        Stalled::NoAnswer => t!("app-kept-paused-no-answer"),
+        Stalled::DailyLimit => t!("app-kept-paused-daily-limit"),
+    };
+    // Once that time has come it is trying again: only why.
+    Some(match at.filter(|at| *at > SystemTime::now()) {
+        Some(at) => {
+            let at: chrono::DateTime<chrono::Local> = at.into();
+            let now = chrono::Local::now();
+            // Past midnight (a daily limit's wait, say), with the day: "tomorrow at 9:41 AM".
+            if crate::when::Ahead::of(at, now) == crate::when::Ahead::Today {
+                let time = crate::when::local(at, crate::when::TIME);
+                t!("app-kept-paused-retry", why = why, time = time).to_string()
+            } else {
+                let when = crate::when::soon(at, now);
+                t!("app-kept-paused-retry-day", why = why, when = when).to_string()
+            }
+        }
+        None => why.to_string(),
+    })
+}
+
 /// Every row the fill lists is listed (the conversations', and the messages' one by one
 /// where they are kept): what is left is downloading their messages.
 fn listed(progress: &mailstore::Progress) -> bool {
     progress.listed && progress.messages_listed
+}
+
+/// What Settings says of kept mail.
+#[derive(Default)]
+pub(super) struct KeptHint {
+    /// How far (`fill_hint`).
+    pub hint: String,
+    /// The bar's marks while messages download.
+    pub bar: Option<(f32, f32)>,
+    /// Why it waits (`paused_note`).
+    pub paused: Option<String>,
+    /// Every message in the window is kept.
+    pub done: bool,
 }
 
 /// The fills under way, every account's together, for the sidebar.
@@ -509,7 +558,6 @@ impl Nimbra {
         if let Some(fill) = self.fills.remove(account) {
             fill.stop();
         }
-        self.paced_fills.remove(account);
         if let Some(db) = self.dbs.remove(account) {
             std::thread::spawn(move || drop(db));
         }
@@ -531,9 +579,6 @@ impl Nimbra {
             }
             keep
         });
-        self.paced_fills
-            .retain(|account| accounts.contains(account));
-        self.repace_fills();
         for account in accounts {
             let Some(client) = self.client_for(Some(&account)) else {
                 continue;
@@ -547,7 +592,7 @@ impl Nimbra {
                 Backfill::start
             };
             let cooling = self.cooling_left(&account).is_some();
-            let pace = if self.paced_fills.contains(&account) {
+            let pace = if self.gmail_imap(&account) {
                 GMAIL_IMAP_PACE
             } else {
                 Pace::default()
@@ -581,32 +626,6 @@ impl Nimbra {
         self.tend_fills(cx);
     }
 
-    /// A Gmail-over-IMAP fill that has listed every row (the messages' one by one too, which
-    /// are only rows) goes on to whole messages, which
-    /// Gmail's bandwidth limit counts: it is stopped, for `tend_fills` to start it again at
-    /// `GMAIL_IMAP_PACE`. Returns whether one was.
-    fn repace_fills(&mut self) -> bool {
-        let due: Vec<String> = self
-            .fills
-            .iter()
-            .filter(|(account, fill)| {
-                let now = fill.progress();
-                listed(&now)
-                    && !now.done
-                    && !self.paced_fills.contains(*account)
-                    && self.gmail_imap(account)
-            })
-            .map(|(account, _)| account.clone())
-            .collect();
-        for account in &due {
-            if let Some(fill) = self.fills.remove(account) {
-                fill.stop();
-            }
-            self.paced_fills.insert(account.clone());
-        }
-        !due.is_empty()
-    }
-
     /// Redraws every `FILL_TICK` while a fill is under way, so the sidebar and Settings
     /// show how far it has come; stops once none is.
     fn watch_fills(&mut self, cx: &mut Context<Self>) {
@@ -622,9 +641,6 @@ impl Nimbra {
                 let going = this
                     .update(cx, |this, cx| {
                         this.look_at_fills(cx);
-                        if this.repace_fills() {
-                            this.tend_fills(cx);
-                        }
                         this.glide_bars();
                         let going = this.downloading().is_some();
                         let done = this.fills_just_done();
@@ -779,9 +795,13 @@ impl Nimbra {
                     .timer(Duration::from_secs(wait))
                     .await;
                 let threads = (THREADS * step / 24).max(1);
+                // Before the hold: why, and when it goes on.
+                let held = step == 11;
                 let progress = mailstore::Progress {
                     threads,
                     without_messages: threads,
+                    stalled: held.then_some(Stalled::SlowDown),
+                    retry_at: held.then(|| SystemTime::now() + Duration::from_secs(12)),
                     ..going.clone()
                 };
                 if !set(Some(progress), &this, cx) {
@@ -890,6 +910,14 @@ impl Nimbra {
         self.fail(error, cx);
     }
 
+    /// Every fill takes its next step now (`Backfill::wake`): the network came back, or the
+    /// computer woke.
+    pub(super) fn wake_fills(&self) {
+        for fill in self.fills.values() {
+            fill.wake();
+        }
+    }
+
     /// Holds every fill after the page under way (a page of the list is wanted).
     pub(super) fn pause_fills(&mut self) {
         for fill in self.fills.values() {
@@ -981,16 +1009,35 @@ impl Nimbra {
 
     /// What Settings says of an account's kept mail (`fill_hint`), and its bar while its
     /// messages download (`fill_fraction`).
-    pub(super) fn kept_hint(&self, account: &str) -> (String, Option<(f32, f32)>) {
+    pub(super) fn kept_hint(&self, account: &str) -> KeptHint {
         let progress = self.fills.get(account).map(|fill| fill.progress());
         let hint = progress.as_ref().and_then(fill_hint).unwrap_or_default();
         let bar = progress.as_ref().and_then(fill_fraction);
-        (hint, bar.map(|to| self.bar(Some(account), to)))
+        KeptHint {
+            hint,
+            bar: bar.map(|to| self.bar(Some(account), to)),
+            paused: progress
+                .as_ref()
+                .and_then(|p| paused_note(p, self.cooling_left(account))),
+            done: progress.is_some_and(|p| p.done),
+        }
+    }
+
+    /// Why every fill under way waits (`paused_note`), when they all do: the first's. For
+    /// the sidebar's note, and Privacy's while several download.
+    pub(super) fn fills_paused(&self) -> Option<String> {
+        let notes: Option<Vec<String>> = self
+            .fill_progresses()
+            .iter()
+            .filter(|(_, p)| p.running && !p.done)
+            .map(|(account, p)| paused_note(p, self.cooling_left(account)))
+            .collect();
+        notes?.into_iter().next()
     }
 
     /// `kept_hint` for every account, for Privacy: one account's own; while several
     /// download, how many conversations they all have left, with the sidebar's bar.
-    pub(super) fn kept_hint_all(&self) -> (String, Option<(f32, f32)>) {
+    pub(super) fn kept_hint_all(&self) -> KeptHint {
         match self.downloading().map(|d| (d.fraction, d.only)) {
             Some((_, Some(only))) => self.kept_hint(&only),
             Some((fraction, None)) => {
@@ -1011,10 +1058,15 @@ impl Nimbra {
                 } else {
                     String::new()
                 };
-                (hint, fraction.map(|f| self.bar(None, f)))
+                KeptHint {
+                    hint,
+                    bar: fraction.map(|f| self.bar(None, f)),
+                    paused: self.fills_paused(),
+                    done: false,
+                }
             }
             None if self.settings.accounts.len() == 1 => self.kept_hint(&self.account_id),
-            None => (String::new(), None),
+            None => KeptHint::default(),
         }
     }
 
@@ -1462,7 +1514,7 @@ impl Nimbra {
             window_of(&self.settings, id) == Window::Everything
                 && self.fills.get(id).is_some_and(|fill| {
                     let progress = fill.progress();
-                    progress.done && progress.error.is_none()
+                    progress.done && progress.stalled.is_none()
                 })
         };
         let asked: Vec<(String, Arc<MailStore>)> = ids
@@ -1719,7 +1771,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&filling).as_deref(),
-            Some("Filling in: 4,120 conversations so far")
+            Some("Counting mail: 4,120 conversations so far")
         );
         assert_eq!(fill_fraction(&filling), None);
         // With conversations off, the messages one by one are listed next: how many so
@@ -1748,7 +1800,7 @@ mod tests {
         };
         assert_eq!(
             fill_hint(&downloading).as_deref(),
-            Some("Downloading messages: 1,250 conversations left")
+            Some("Downloading mail: 1,250 conversations left")
         );
         assert_eq!(fill_fraction(&downloading), Some(7750. / 9000.));
         let done = mailstore::Progress {
@@ -1760,6 +1812,57 @@ mod tests {
         };
         assert_eq!(fill_hint(&done).as_deref(), Some("Kept through March 2025"));
         assert_eq!(fill_hint(&mailstore::Progress::default()), None);
+    }
+
+    #[test]
+    fn a_waiting_fill_says_why_and_when_it_goes_on() {
+        let going = mailstore::Progress {
+            running: true,
+            ..Default::default()
+        };
+        assert_eq!(paused_note(&going, None), None);
+        let offline = mailstore::Progress {
+            stalled: Some(Stalled::Offline),
+            ..going.clone()
+        };
+        assert_eq!(
+            paused_note(&offline, None).as_deref(),
+            Some("You’re offline")
+        );
+        // With when it tries again, while that is still ahead.
+        let later = mailstore::Progress {
+            retry_at: Some(SystemTime::now() + Duration::from_secs(300)),
+            ..offline.clone()
+        };
+        let note = paused_note(&later, None).unwrap_or_default();
+        assert!(note.starts_with("You’re offline. Retrying "), "{note}");
+        // A daily limit's wait runs past midnight: the day says so.
+        let limit = mailstore::Progress {
+            stalled: Some(Stalled::DailyLimit),
+            retry_at: Some(SystemTime::now() + Duration::from_secs(24 * 3600)),
+            ..going.clone()
+        };
+        let note = paused_note(&limit, None).unwrap_or_default();
+        assert!(
+            note.starts_with("Daily download limit reached. Retrying tomorrow at "),
+            "{note}"
+        );
+        // The account held back by its mail service pauses the fill: that is why.
+        let held = mailstore::Progress {
+            paused: true,
+            ..going.clone()
+        };
+        let note = paused_note(&held, Some(Duration::from_secs(60))).unwrap_or_default();
+        assert!(
+            note.starts_with("The server asked to slow down. Retrying at "),
+            "{note}"
+        );
+        // Not once done.
+        let done = mailstore::Progress {
+            done: true,
+            ..offline
+        };
+        assert_eq!(paused_note(&done, None), None);
     }
 
     #[test]

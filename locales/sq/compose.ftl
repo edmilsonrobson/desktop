@@ -70,6 +70,7 @@ compose-save-draft = Ruaj skicën
 
 # Notices and errors
 compose-draft-discarded = Skica u hodh
+compose-draft-saved = Skica u ruajt
 compose-desk-busy = Përfundoni fillimisht mesazhin në atë dritare, pastaj ktheni këtë në vend.
 compose-not-connected = Ajo llogari nuk është lidhur ende. Provoni përsëri pas pak.
 compose-sample-mode-drafts = Modalitet shembull: skicat nuk ruhen.
@@ -142,3 +143,7 @@ compose-image-remove = Hiq
 compose-forgot-attachment = Shkruat “{ $word }”, por nuk ka asgjë bashkëngjitur. Donit të bashkëngjitni skedarë?
 compose-send-anyway = Dërgo gjithsesi
 compose-attachment-words = bashkëngjitur, bashkëngjitje, bashkëngjitjen, bashkëngjis
+compose-answer-reply = Përgjigju
+compose-answer-reply-all = Përgjigju të gjithëve
+compose-answer-forward = Përcill
+compose-answer-tip = Përgjigju, përgjigju të gjithëve ose përcill

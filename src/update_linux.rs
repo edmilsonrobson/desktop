@@ -834,14 +834,14 @@ mod tests {
 
     #[test]
     fn only_nimbras_signature_for_this_machine_version_and_file_is_taken() {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
         use base64::Engine as _;
-        use ed25519_dalek::{Signer as _, SigningKey};
         const SHA: &str = "d0d8030a50fa031a48be09b83a7d431be96e9d6581c54e85a04cc4da604fc81a";
-        let ours = SigningKey::from_bytes(&[7; 32]);
-        let public = ours.verifying_key().to_bytes();
-        let sign = |key: &SigningKey, machine, version| {
+        let ours = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+        let public = <[u8; 32]>::try_from(ours.public_key().as_ref()).unwrap();
+        let sign = |key: &Ed25519KeyPair, machine, version| {
             let signature = key.sign(signed_text(machine, version, SHA).as_bytes());
-            base64::engine::general_purpose::STANDARD.encode(signature.to_bytes())
+            base64::engine::general_purpose::STANDARD.encode(signature)
         };
         let good = sign(&ours, "x86_64", "0.1.60");
         let check = |machine, version, signature: &str| {
@@ -851,7 +851,7 @@ mod tests {
         // Another machine's tarball, another version, someone else's key.
         assert!(!check("aarch64", "0.1.60", &good));
         assert!(!check("x86_64", "0.1.61", &good));
-        let theirs = SigningKey::from_bytes(&[9; 32]);
+        let theirs = Ed25519KeyPair::from_seed_unchecked(&[9; 32]).unwrap();
         assert!(!check(
             "x86_64",
             "0.1.60",
@@ -859,20 +859,20 @@ mod tests {
         ));
         // A Windows signature for the same version and checksum is not a Linux one.
         let windows = format!("nimbra-windows-update\nversion=0.1.60\nsha256={SHA}\n");
-        let windows = base64::engine::general_purpose::STANDARD
-            .encode(ours.sign(windows.as_bytes()).to_bytes());
+        let windows =
+            base64::engine::general_purpose::STANDARD.encode(ours.sign(windows.as_bytes()));
         assert!(!check("x86_64", "0.1.60", &windows));
     }
 
     #[test]
     fn a_tarball_signature_is_not_an_appimage_one() {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
         use base64::Engine as _;
-        use ed25519_dalek::{Signer as _, SigningKey};
         const SHA: &str = "d0d8030a50fa031a48be09b83a7d431be96e9d6581c54e85a04cc4da604fc81a";
-        let ours = SigningKey::from_bytes(&[7; 32]);
-        let public = ours.verifying_key().to_bytes();
+        let ours = Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+        let public = <[u8; 32]>::try_from(ours.public_key().as_ref()).unwrap();
         let sign = |text: String| {
-            base64::engine::general_purpose::STANDARD.encode(ours.sign(text.as_bytes()).to_bytes())
+            base64::engine::general_purpose::STANDARD.encode(ours.sign(text.as_bytes()))
         };
         let appimage = appimage_signed_text("x86_64", "0.1.60", SHA);
         let tarball = signed_text("x86_64", "0.1.60", SHA);
