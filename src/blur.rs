@@ -6,16 +6,15 @@
 //! It is a private (but long-stable) API, so treat it as a prototype-only measure.
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn apply(window: &gpui::Window, radius: i64) {
-    use objc::runtime::Object;
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
 
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
-        fn CGSMainConnectionID() -> *mut Object;
+        fn CGSMainConnectionID() -> *mut AnyObject;
         fn CGSSetWindowBackgroundBlurRadius(
-            connection: *mut Object,
+            connection: *mut AnyObject,
             window_number: isize,
             radius: i64,
         ) -> i32;
@@ -44,9 +43,8 @@ pub fn apply(_window: &gpui::Window, _radius: i64) {}
 /// the list it showed as a stray line above a tooltip. A pop-up panel is borderless (it
 /// keeps `NonactivatingPanel`; GPUI's panel can still become the key window).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn no_window_shadow(window: &gpui::Window) {
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
 
     /// `NSWindowStyleMaskNonactivatingPanel`; borderless is no bits at all.
     const NONACTIVATING_PANEL: usize = 1 << 7;
@@ -70,10 +68,9 @@ pub fn no_window_shadow(_window: &gpui::Window) {}
 /// a tracking area that is active always sends them whatever is in front (as GPUI does for
 /// its pop-ups).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn track_pointer_always(window: &gpui::Window) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     // NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveAlways |
     // NSTrackingInVisibleRect: the whole view, whatever app is active.
@@ -85,11 +82,11 @@ pub fn track_pointer_always(window: &gpui::Window) {
     // SAFETY: main thread; `view` is this window's live content view (GPUI's, which
     // handles `mouseMoved:` and `mouseExited:`), and it retains the area it is given.
     unsafe {
-        let area: *mut Object = msg_send![class!(NSTrackingArea), alloc];
+        let area: *mut AnyObject = msg_send![class!(NSTrackingArea), alloc];
         let none = crate::appkit::NSRect::default();
-        let nil: *mut Object = std::ptr::null_mut();
-        let area: *mut Object = msg_send![area,
-            initWithRect: none options: OPTIONS owner: view userInfo: nil];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let area: *mut AnyObject = msg_send![area,
+            initWithRect: none, options: OPTIONS, owner: view, userInfo: nil];
         if area.is_null() {
             return;
         }
@@ -106,10 +103,9 @@ pub fn track_pointer_always(_window: &gpui::Window) {}
 /// click, including clicks that land on the email's native web view or on another app,
 /// which never reach the app's own event handling.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn mouse_pressed_outside(window: &gpui::Window, margin: f64) -> bool {
     use crate::appkit::{NSPoint, NSRect};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::{class, msg_send};
 
     // SAFETY: main thread; a live NSWindow; both calls on NSEvent are class methods that
     // only read the current mouse state.
@@ -180,9 +176,8 @@ pub fn mouse_pressed_outside(_window: &gpui::Window, _margin: f64) -> bool {
 
 /// True while any mouse button is held down.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn mouse_down() -> bool {
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::{class, msg_send};
     // SAFETY: a class method that only reads the current mouse state.
     let buttons: usize = unsafe { msg_send![class!(NSEvent), pressedMouseButtons] };
     buttons != 0
@@ -214,20 +209,19 @@ pub fn mouse_down() -> bool {
 /// Closing the main window with ⌘W or the red button hides it, so Nimbra keeps checking for
 /// mail in the background, as Mail and other macOS mail apps do.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn set_visible(window: &gpui::Window, visible: bool) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     let Some(ns_window) = crate::appkit::ns_window(window) else {
         return;
     };
     // SAFETY: main thread; a live NSWindow.
     unsafe {
-        let nil: *mut Object = std::ptr::null_mut();
+        let nil: *mut AnyObject = std::ptr::null_mut();
         if visible {
             let _: () = msg_send![ns_window, makeKeyAndOrderFront: nil];
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             let _: () = msg_send![app, activateIgnoringOtherApps: true];
         } else {
             let _: () = msg_send![ns_window, orderOut: nil];
@@ -285,9 +279,8 @@ pub fn set_visible(_window: &gpui::Window, _visible: bool) {}
 /// as one on screen is, but not seen: a message window waits so until its emails are drawn
 /// (`message_window`), and then shows whole.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn set_alpha(window: &gpui::Window, alpha: f64) {
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
 
     if let Some(ns_window) = crate::appkit::ns_window(window) {
         // SAFETY: main thread; a live NSWindow.
@@ -302,18 +295,16 @@ pub fn set_alpha(_window: &gpui::Window, _alpha: f64) {}
 
 /// The window is out: not hidden (see `set_visible`) and not minimized to the Dock.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn is_visible(window: &gpui::Window) -> bool {
-    use objc::runtime::{BOOL, NO};
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
 
     let Some(ns_window) = crate::appkit::ns_window(window) else {
         return true;
     };
     // SAFETY: main thread; a live NSWindow.
     unsafe {
-        let visible: BOOL = msg_send![ns_window, isVisible];
-        visible != NO
+        let visible: bool = msg_send![ns_window, isVisible];
+        visible
     }
 }
 
@@ -325,10 +316,9 @@ pub fn is_visible(_window: &gpui::Window) -> bool {
 /// Screen geometry for the tooltips' windows, in AppKit's own coordinates (from the bottom
 /// left, across all displays).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 mod screen {
     use crate::appkit::{NSPoint, NSRect, ns_window};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::{class, msg_send};
 
     /// A point in `window` (design points, see `ui::zoom`) on the screen.
     pub fn screen_point(window: &gpui::Window, x: f32, y: f32) -> Option<(f64, f64)> {

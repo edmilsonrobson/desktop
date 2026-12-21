@@ -14,14 +14,13 @@ pub use mac::install;
 pub fn install(_window: &gpui::Window) {}
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod mac {
     use std::cell::RefCell;
     use std::ffi::{CStr, CString, c_void};
 
     use crate::appkit::{NSPoint, NSRect as Rect};
-    use objc::runtime::{Object, YES};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     /// How much the picture is blurred, in points of the picture as shown (it is made
     /// smaller first, so the blur costs little and is as soft).
@@ -38,12 +37,12 @@ mod mac {
             context: *mut c_void,
             work: extern "C" fn(*mut c_void),
         );
-        static NSWindowDidMoveNotification: *mut Object;
-        static NSWindowWillMoveNotification: *mut Object;
-        static NSWindowDidResizeNotification: *mut Object;
-        static NSWindowDidChangeScreenNotification: *mut Object;
-        static NSWindowDidBecomeKeyNotification: *mut Object;
-        static NSWorkspaceActiveSpaceDidChangeNotification: *mut Object;
+        static NSWindowDidMoveNotification: *mut AnyObject;
+        static NSWindowWillMoveNotification: *mut AnyObject;
+        static NSWindowDidResizeNotification: *mut AnyObject;
+        static NSWindowDidChangeScreenNotification: *mut AnyObject;
+        static NSWindowDidBecomeKeyNotification: *mut AnyObject;
+        static NSWorkspaceActiveSpaceDidChangeNotification: *mut AnyObject;
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -71,21 +70,21 @@ mod mac {
     // that their classes are there to look up.
     #[link(name = "CoreImage", kind = "framework")]
     unsafe extern "C" {
-        static kCIContextCacheIntermediates: *mut Object;
+        static kCIContextCacheIntermediates: *mut AnyObject;
     }
     #[link(name = "QuartzCore", kind = "framework")]
     unsafe extern "C" {}
 
     struct Wall {
-        window: *mut Object,
+        window: *mut AnyObject,
         /// The layer with the picture, in a view under the app's own.
-        picture: *mut Object,
+        picture: *mut AnyObject,
         /// The picture shown (its file), so that a picture is only made once.
         shown: Option<String>,
         /// While the window moves, the timer that keeps the picture where it is on screen
         /// (`follow`), with where the window was at its last tick and for how many it has
         /// not moved.
-        following: Option<*mut Object>,
+        following: Option<*mut AnyObject>,
         last: Option<Rect>,
         still: u32,
     }
@@ -103,29 +102,29 @@ mod mac {
         // SAFETY: main thread; `content` is this window's live content view. The view
         // made here is owned by the window's frame view, the layer by that view.
         unsafe {
-            let window: *mut Object = msg_send![content, window];
-            let frame_view: *mut Object = msg_send![content, superview];
+            let window: *mut AnyObject = msg_send![content, window];
+            let frame_view: *mut AnyObject = msg_send![content, superview];
             if window.is_null() || frame_view.is_null() {
                 return;
             }
             let bounds: Rect = msg_send![frame_view, bounds];
-            let view: *mut Object = msg_send![class!(NSView), alloc];
-            let view: *mut Object = msg_send![view, initWithFrame: bounds];
+            let view: *mut AnyObject = msg_send![class!(NSView), alloc];
+            let view: *mut AnyObject = msg_send![view, initWithFrame: bounds];
             if view.is_null() {
                 return;
             }
-            let _: () = msg_send![view, setWantsLayer: YES];
+            let _: () = msg_send![view, setWantsLayer: true];
             // NSViewWidthSizable | NSViewHeightSizable: it stays the window's size.
             let _: () = msg_send![view, setAutoresizingMask: 18usize];
-            let layer: *mut Object = msg_send![view, layer];
-            let _: () = msg_send![layer, setMasksToBounds: YES];
-            let picture: *mut Object = msg_send![class!(CALayer), layer];
+            let layer: *mut AnyObject = msg_send![view, layer];
+            let _: () = msg_send![layer, setMasksToBounds: true];
+            let picture: *mut AnyObject = msg_send![class!(CALayer), layer];
             let gravity = ns_string("resizeAspectFill");
             let _: () = msg_send![picture, setContentsGravity: gravity];
             let _: () = msg_send![layer, addSublayer: picture];
             // NSWindowBelow = -1: under the app's view, which draws over it.
             let _: () =
-                msg_send![frame_view, addSubview: view positioned: -1isize relativeTo: content];
+                msg_send![frame_view, addSubview: view, positioned: -1isize, relativeTo: content];
             let _: () = msg_send![view, release];
             WALL.with(|wall| {
                 *wall.borrow_mut() = Some(Wall {
@@ -159,19 +158,19 @@ mod mac {
     ///
     /// # Safety
     /// Main thread, with a live window.
-    unsafe fn on(name: *mut Object, window: *mut Object, act: fn()) {
+    unsafe fn on(name: *mut AnyObject, window: *mut AnyObject, act: fn()) {
         if name.is_null() {
             return;
         }
         let block = block2::RcBlock::new(move |_note: *mut objc2::runtime::AnyObject| act());
         // SAFETY: as `observe`.
         unsafe {
-            let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
-            let main: *mut Object = msg_send![class!(NSOperationQueue), mainQueue];
-            let observer: *mut Object = msg_send![center,
-                addObserverForName: name object: window queue: main usingBlock: &*block];
+            let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let main: *mut AnyObject = msg_send![class!(NSOperationQueue), mainQueue];
+            let observer: *mut AnyObject = msg_send![center,
+                addObserverForName: name, object: window, queue: main, usingBlock: &*block];
             if !observer.is_null() {
-                let _: *mut Object = msg_send![observer, retain];
+                let _: *mut AnyObject = msg_send![observer, retain];
             }
         }
     }
@@ -192,16 +191,16 @@ mod mac {
             // SAFETY: main thread; the timer copies the block, the run loop keeps the timer
             // until it is invalidated (`tick`), and it is retained here until then.
             unsafe {
-                let timer: *mut Object = msg_send![class!(NSTimer),
-                    timerWithTimeInterval: FOLLOW_EVERY repeats: YES block: &*block];
+                let timer: *mut AnyObject = msg_send![class!(NSTimer),
+                    timerWithTimeInterval: FOLLOW_EVERY, repeats: true, block: &*block];
                 if timer.is_null() {
                     return;
                 }
                 // Also while the pointer drags the window (an event-tracking run loop mode).
-                let run_loop: *mut Object = msg_send![class!(NSRunLoop), mainRunLoop];
+                let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), mainRunLoop];
                 let _: () = msg_send![run_loop,
-                    addTimer: timer forMode: ns_string("kCFRunLoopCommonModes")];
-                let _: *mut Object = msg_send![timer, retain];
+                    addTimer: timer, forMode: ns_string("kCFRunLoopCommonModes")];
+                let _: *mut AnyObject = msg_send![timer, retain];
                 wall.following = Some(timer);
             }
         });
@@ -241,7 +240,7 @@ mod mac {
     ///
     /// # Safety
     /// Main thread, with a live window.
-    unsafe fn live_frame(window: *mut Object) -> Option<Rect> {
+    unsafe fn live_frame(window: *mut AnyObject) -> Option<Rect> {
         // kCGWindowListOptionIncludingWindow: only this window.
         const ONLY: u32 = 1 << 3;
         // SAFETY: main thread and a live window, as the caller promises; the copied window
@@ -263,8 +262,8 @@ mod mac {
                 return None;
             }
             // The window server measures from the main screen's top left.
-            let screens: *mut Object = msg_send![class!(NSScreen), screens];
-            let main: *mut Object = msg_send![screens, firstObject];
+            let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+            let main: *mut AnyObject = msg_send![screens, firstObject];
             if main.is_null() {
                 return None;
             }
@@ -287,7 +286,7 @@ mod mac {
         // SAFETY: main thread, as the caller promises; the wall's window lives as long as
         // the app, its screen is checked for nil.
         unsafe {
-            let screen: *mut Object = msg_send![wall.window, screen];
+            let screen: *mut AnyObject = msg_send![wall.window, screen];
             if screen.is_null() {
                 return;
             }
@@ -300,7 +299,7 @@ mod mac {
                 ..screen_frame
             };
             let _: () = msg_send![class!(CATransaction), begin];
-            let _: () = msg_send![class!(CATransaction), setDisableActions: YES];
+            let _: () = msg_send![class!(CATransaction), setDisableActions: true];
             let _: () = msg_send![wall.picture, setFrame: at];
             let _: () = msg_send![class!(CATransaction), commit];
         }
@@ -310,7 +309,7 @@ mod mac {
     ///
     /// # Safety
     /// Main thread, with a live window.
-    unsafe fn observe(name: *mut Object, window: *mut Object, workspace: bool) {
+    unsafe fn observe(name: *mut AnyObject, window: *mut AnyObject, workspace: bool) {
         if name.is_null() {
             return;
         }
@@ -318,25 +317,25 @@ mod mac {
         // SAFETY: the block runs on the main queue; the center copies it, and the
         // observer it returns is kept for the life of the app, as the window is.
         unsafe {
-            let center: *mut Object = if workspace {
-                let shared: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let center: *mut AnyObject = if workspace {
+                let shared: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
                 msg_send![shared, notificationCenter]
             } else {
                 msg_send![class!(NSNotificationCenter), defaultCenter]
             };
-            let main: *mut Object = msg_send![class!(NSOperationQueue), mainQueue];
+            let main: *mut AnyObject = msg_send![class!(NSOperationQueue), mainQueue];
             if center.is_null() || main.is_null() {
                 return;
             }
-            let object: *mut Object = if workspace {
+            let object: *mut AnyObject = if workspace {
                 std::ptr::null_mut()
             } else {
                 window
             };
-            let observer: *mut Object = msg_send![center,
-                addObserverForName: name object: object queue: main usingBlock: &*block];
+            let observer: *mut AnyObject = msg_send![center,
+                addObserverForName: name, object: object, queue: main, usingBlock: &*block];
             if !observer.is_null() {
-                let _: *mut Object = msg_send![observer, retain];
+                let _: *mut AnyObject = msg_send![observer, retain];
             }
         }
     }
@@ -360,7 +359,7 @@ mod mac {
             };
             // SAFETY: main thread; the window and the layer live as long as the app.
             unsafe {
-                let screen: *mut Object = msg_send![wall.window, screen];
+                let screen: *mut AnyObject = msg_send![wall.window, screen];
                 if screen.is_null() {
                     return;
                 }
@@ -370,8 +369,15 @@ mod mac {
                 // `follow` places it again on the next change only.
                 wall.last = Some(window_frame);
 
-                let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
-                let url: *mut Object = msg_send![workspace, desktopImageURLForScreen: screen];
+                let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+                if workspace.is_null() {
+                    return;
+                }
+                // Nil when macOS has no picture for the screen.
+                let url: *mut AnyObject = msg_send![workspace, desktopImageURLForScreen: screen];
+                if url.is_null() {
+                    return;
+                }
                 let Some(path) = string_of(msg_send![url, path]) else {
                     return;
                 };
@@ -391,7 +397,7 @@ mod mac {
         // thread, inside its own autorelease pool; the image handed over is retained for
         // the main thread, which releases it.
         unsafe {
-            let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
+            let pool: *mut AnyObject = msg_send![class!(NSAutoreleasePool), new];
             let image = make(path);
             let _: () = msg_send![pool, drain];
             if let Some(image) = image {
@@ -412,12 +418,12 @@ mod mac {
         // SAFETY: inside an autorelease pool, as the caller promises; each object Core
         // Image hands back is checked for nil.
         unsafe {
-            let url: *mut Object = msg_send![class!(NSURL), fileURLWithPath: ns_string(path)];
-            let image: *mut Object = msg_send![class!(CIImage), imageWithContentsOfURL: url];
+            let url: *mut AnyObject = msg_send![class!(NSURL), fileURLWithPath: ns_string(path)];
+            let image: *mut AnyObject = msg_send![class!(CIImage), imageWithContentsOfURL: url];
             if image.is_null() {
                 return None;
             }
-            let number = |value: f64| -> *mut Object {
+            let number = |value: f64| -> *mut AnyObject {
                 msg_send![class!(NSNumber), numberWithDouble: value]
             };
             // Cap the blurred wallpaper's longest edge: a 40 pt blur hides all fine detail,
@@ -431,34 +437,43 @@ mod mac {
             };
             // Smaller first: the blur hides the detail, and costs a fraction.
             let scale = filter("CILanczosScaleTransform");
-            let _: () = msg_send![scale, setValue: image forKey: ns_string("inputImage")];
+            if scale.is_null() {
+                return None;
+            }
+            let _: () = msg_send![scale, setValue: image, forKey: ns_string("inputImage")];
             let _: () =
-                msg_send![scale, setValue: number(scale_factor) forKey: ns_string("inputScale")];
-            let small: *mut Object = msg_send![scale, outputImage];
+                msg_send![scale, setValue: number(scale_factor), forKey: ns_string("inputScale")];
+            let small: *mut AnyObject = msg_send![scale, outputImage];
             if small.is_null() {
                 return None;
             }
             let extent: Rect = msg_send![small, extent];
             // Clamped, so the edges are not blurred into transparency, then cut back.
-            let clamped: *mut Object = msg_send![small, imageByClampingToExtent];
+            let clamped: *mut AnyObject = msg_send![small, imageByClampingToExtent];
             let blur = filter("CIGaussianBlur");
-            let _: () = msg_send![blur, setValue: clamped forKey: ns_string("inputImage")];
-            let _: () = msg_send![blur, setValue: number(BLUR * scale_factor) forKey: ns_string("inputRadius")];
-            let soft: *mut Object = msg_send![blur, outputImage];
+            if blur.is_null() {
+                return None;
+            }
+            let _: () = msg_send![blur, setValue: clamped, forKey: ns_string("inputImage")];
+            let _: () = msg_send![blur,
+                setValue: number(BLUR * scale_factor),
+                  forKey: ns_string("inputRadius")];
+            let soft: *mut AnyObject = msg_send![blur, outputImage];
             if soft.is_null() {
                 return None;
             }
             // Disable intermediate caching so Core Image does not pin GPU buffers for the app's life.
-            let no_cache: *mut Object = msg_send![class!(NSNumber), numberWithBool: false];
-            let options: *mut Object = msg_send![
+            let no_cache: *mut AnyObject = msg_send![class!(NSNumber), numberWithBool: false];
+            let options: *mut AnyObject = msg_send![
                 class!(NSDictionary),
-                dictionaryWithObject: no_cache
+                dictionaryWithObject: no_cache,
                 forKey: kCIContextCacheIntermediates
             ];
-            let context: *mut Object = msg_send![class!(CIContext), contextWithOptions: options];
-            let cg: *mut c_void = msg_send![context, createCGImage: soft fromRect: extent];
+            let context: *mut AnyObject = msg_send![class!(CIContext), contextWithOptions: options];
+            let cg: *mut crate::appkit::CGImage =
+                msg_send![context, createCGImage: soft, fromRect: extent];
             let _: () = msg_send![context, clearCaches];
-            (!cg.is_null()).then_some(cg)
+            (!cg.is_null()).then_some(cg.cast())
         }
     }
 
@@ -469,8 +484,8 @@ mod mac {
                 // SAFETY: main thread; the layer retains the image it is given.
                 unsafe {
                     let _: () = msg_send![class!(CATransaction), begin];
-                    let _: () = msg_send![class!(CATransaction), setDisableActions: YES];
-                    let _: () = msg_send![wall.picture, setContents: image as *mut Object];
+                    let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+                    let _: () = msg_send![wall.picture, setContents: image as *mut AnyObject];
                     let _: () = msg_send![class!(CATransaction), commit];
                 }
             }
@@ -479,16 +494,18 @@ mod mac {
         unsafe { CGImageRelease(image) };
     }
 
+    /// The Core Image filter named `name`, or nil.
+    ///
     /// # Safety
     /// Inside an autorelease pool.
-    unsafe fn filter(name: &str) -> *mut Object {
+    unsafe fn filter(name: &str) -> *mut AnyObject {
         // SAFETY: inside an autorelease pool, as the caller promises.
         unsafe { msg_send![class!(CIFilter), filterWithName: ns_string(name)] }
     }
 
     /// # Safety
     /// Inside an autorelease pool (the string is autoreleased).
-    unsafe fn ns_string(text: &str) -> *mut Object {
+    unsafe fn ns_string(text: &str) -> *mut AnyObject {
         let text = CString::new(text).unwrap_or_default();
         // SAFETY: a NUL-terminated string that outlives the call; NSString copies it,
         // autoreleased in the caller's pool.
@@ -497,7 +514,7 @@ mod mac {
 
     /// # Safety
     /// An NSString or nil.
-    unsafe fn string_of(string: *mut Object) -> Option<String> {
+    unsafe fn string_of(string: *mut AnyObject) -> Option<String> {
         if string.is_null() {
             return None;
         }

@@ -478,7 +478,9 @@ mod platform {
                 let webview = view.webview();
                 // SAFETY: main thread, the WKWebView wry has just made.
                 unsafe {
-                    crate::webkeys::mark_editor(&*webview as *const _ as *mut objc::runtime::Object)
+                    crate::webkeys::mark_editor(
+                        &*webview as *const _ as *mut objc2::runtime::AnyObject,
+                    )
                 };
             }
             Some(Self {
@@ -700,18 +702,16 @@ mod platform {
 
         /// See-through (`false`) or not: the view stays on screen and keeps running (a
         /// hidden one stops drawing), but shows nothing until its page has drawn.
-        #[allow(unexpected_cfgs)]
         pub fn set_opaque(&self, opaque: bool) {
             #[cfg(target_os = "macos")]
             {
-                use objc::{msg_send, sel, sel_impl};
+                use objc2::msg_send;
                 use wry::WebViewExtMacOS as _;
                 let webview = self.view.webview();
                 let alpha: f64 = if opaque { 1. } else { 0. };
                 // SAFETY: main thread, the live WKWebView wry made (an NSView).
                 unsafe {
-                    let _: () = msg_send![&*webview as *const _ as *mut objc::runtime::Object,
-                        setAlphaValue: alpha];
+                    let _: () = msg_send![&*webview, setAlphaValue: alpha];
                 }
             }
             #[cfg(target_os = "windows")]

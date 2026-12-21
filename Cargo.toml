@@ -80,7 +80,6 @@ gpui = { version = "0.3.0", default-features = false, features = ["test-support"
 [target.'cfg(target_os = "macos")'.dependencies]
 # The debug log takes stderr's place (`logging::keep_in_file`).
 libc = "0.2"
-objc = "0.2"
 # Apple Contacts (`system_contacts_macos.rs`) and the blocks handed to AppKit, WebKit and
 # Network, at the versions wry and GPUI already use.
 block2 = "0.6.2"

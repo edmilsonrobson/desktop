@@ -39,10 +39,9 @@ fn credits_text() -> (String, Vec<(usize, usize, &'static str)>) {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn show() {
-    use objc::runtime::Object;
-    use objc::{Encode, Encoding, class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{Encode, Encoding, class, msg_send};
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -53,43 +52,41 @@ pub fn show() {
     // SAFETY: NSRange's encoding on 64-bit macOS (two 64-bit unsigned fields), which the
     // `repr(C)` struct above matches.
     unsafe impl Encode for NSRange {
-        fn encode() -> Encoding {
-            // SAFETY: the encoding of NSRange on 64-bit macOS.
-            unsafe { Encoding::from_str("{_NSRange=QQ}") }
-        }
+        const ENCODING: Encoding =
+            Encoding::Struct("_NSRange", &[usize::ENCODING, usize::ENCODING]);
     }
 
     // SAFETY: main thread (a menu action); plain Foundation and AppKit calls on objects
     // made here, all of them autoreleased or owned by the panel.
     unsafe {
-        let string = |s: &str| -> *mut Object {
+        let string = |s: &str| -> *mut AnyObject {
             let c = std::ffi::CString::new(s).unwrap_or_default();
             msg_send![class!(NSString), stringWithUTF8String: c.as_ptr()]
         };
         let (text, links) = credits_text();
         let total = text.encode_utf16().count();
 
-        let credits: *mut Object = msg_send![class!(NSMutableAttributedString), alloc];
-        let credits: *mut Object = msg_send![credits, initWithString: string(&text)];
-        let credits: *mut Object = msg_send![credits, autorelease];
+        let credits: *mut AnyObject = msg_send![class!(NSMutableAttributedString), alloc];
+        let credits: *mut AnyObject = msg_send![credits, initWithString: string(&text)];
+        let credits: *mut AnyObject = msg_send![credits, autorelease];
 
         // Centred, small, and in the secondary label colour, which follows light and dark.
-        let style: *mut Object = msg_send![class!(NSMutableParagraphStyle), new];
-        let style: *mut Object = msg_send![style, autorelease];
+        let style: *mut AnyObject = msg_send![class!(NSMutableParagraphStyle), new];
+        let style: *mut AnyObject = msg_send![style, autorelease];
         let _: () = msg_send![style, setAlignment: 1isize]; // NSTextAlignmentCenter
         let _: () = msg_send![style, setLineSpacing: 2.0f64];
-        let font: *mut Object = msg_send![class!(NSFont), systemFontOfSize: 11.0f64];
-        let colour: *mut Object = msg_send![class!(NSColor), secondaryLabelColor];
+        let font: *mut AnyObject = msg_send![class!(NSFont), systemFontOfSize: 11.0f64];
+        let colour: *mut AnyObject = msg_send![class!(NSColor), secondaryLabelColor];
         let all = NSRange {
             location: 0,
             length: total,
         };
-        let _: () = msg_send![credits, addAttribute: string("NSFont") value: font range: all];
-        let _: () = msg_send![credits, addAttribute: string("NSColor") value: colour range: all];
+        let _: () = msg_send![credits, addAttribute: string("NSFont"), value: font, range: all];
+        let _: () = msg_send![credits, addAttribute: string("NSColor"), value: colour, range: all];
         let _: () =
-            msg_send![credits, addAttribute: string("NSParagraphStyle") value: style range: all];
+            msg_send![credits, addAttribute: string("NSParagraphStyle"), value: style, range: all];
         for (start, length, url) in links {
-            let address: *mut Object = msg_send![class!(NSURL), URLWithString: string(url)];
+            let address: *mut AnyObject = msg_send![class!(NSURL), URLWithString: string(url)];
             if address.is_null() {
                 continue;
             }
@@ -98,7 +95,7 @@ pub fn show() {
                 length,
             };
             let _: () =
-                msg_send![credits, addAttribute: string("NSLink") value: address range: range];
+                msg_send![credits, addAttribute: string("NSLink"), value: address, range: range];
         }
 
         // The panel's own keys. "Version" is the build number in brackets: left out, as
@@ -118,12 +115,12 @@ pub fn show() {
             string(""),
             credits,
         ];
-        let options: *mut Object = msg_send![class!(NSDictionary),
-            dictionaryWithObjects: values.as_ptr()
-            forKeys: keys.as_ptr()
+        let options: *mut AnyObject = msg_send![class!(NSDictionary),
+            dictionaryWithObjects: values.as_ptr(),
+            forKeys: keys.as_ptr(),
             count: keys.len()];
 
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         let _: () = msg_send![app, activateIgnoringOtherApps: true];
         let _: () = msg_send![app, orderFrontStandardAboutPanelWithOptions: options];
     }

@@ -142,14 +142,13 @@ fn buttons_in(bits: u8) -> Vec<(&'static str, SharedString)> {
 
 /// Whether notifications can work in this process.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn available() -> bool {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     // SAFETY: plain message sends to NSBundle on the main thread.
     unsafe {
-        let bundle: *mut Object = msg_send![class!(NSBundle), mainBundle];
-        let id: *mut Object = msg_send![bundle, bundleIdentifier];
+        let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
+        let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
         !id.is_null()
     }
 }
@@ -160,23 +159,23 @@ unsafe extern "C" {}
 
 /// An autoreleased NSString.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
-unsafe fn ns_string(text: &str) -> *mut objc::runtime::Object {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+unsafe fn ns_string(text: &str) -> *mut objc2::runtime::AnyObject {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     // SAFETY: the bytes are valid for their length and copied by the string.
     unsafe {
-        let object: *mut Object = msg_send![class!(NSString), alloc];
-        let object: *mut Object =
-            msg_send![object, initWithBytes: text.as_ptr() length: text.len() encoding: 4usize];
+        let object: *mut AnyObject = msg_send![class!(NSString), alloc];
+        let object: *mut AnyObject = msg_send![object,
+            initWithBytes: text.as_ptr().cast::<std::ffi::c_void>(),
+                   length: text.len(),
+                 encoding: 4usize];
         msg_send![object, autorelease]
     }
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
-unsafe fn rust_string(string: *mut objc::runtime::Object) -> Option<String> {
-    use objc::{msg_send, sel, sel_impl};
+unsafe fn rust_string(string: *mut objc2::runtime::AnyObject) -> Option<String> {
+    use objc2::msg_send;
     if string.is_null() {
         return None;
     }
@@ -192,9 +191,8 @@ unsafe fn rust_string(string: *mut objc::runtime::Object) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
-unsafe fn center() -> *mut objc::runtime::Object {
-    use objc::{class, msg_send, sel, sel_impl};
+unsafe fn center() -> *mut objc2::runtime::AnyObject {
+    use objc2::{class, msg_send};
     // SAFETY: only called inside an app bundle (`available`).
     unsafe { msg_send![class!(UNUserNotificationCenter), currentNotificationCenter] }
 }
@@ -235,10 +233,9 @@ fn read_settings(log: bool) {
 
 /// Called on the main thread. The completion may run on any queue.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn query_settings(log: bool) -> futures::channel::oneshot::Receiver<Access> {
-    use objc::runtime::{BOOL, Object, YES};
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{msg_send, sel};
     use std::sync::atomic::Ordering::Relaxed;
 
     let revision = PERMISSION
@@ -269,19 +266,19 @@ pub fn query_settings(log: bool) -> futures::channel::oneshot::Receiver<Access> 
         return answer;
     }
     let handler = block2::RcBlock::new(move |settings: *mut objc2::runtime::AnyObject| {
-        let settings: *mut Object = settings.cast();
+        let settings: *mut AnyObject = settings.cast();
         if settings.is_null() {
             finish(Access::Failed, None);
             return;
         }
         // SAFETY: Notification Center supplies a live UNNotificationSettings.
         let (status, alert, badge, style): (isize, isize, isize, Option<isize>) = unsafe {
-            let has_style: BOOL = msg_send![settings, respondsToSelector: sel!(alertStyle)];
+            let has_style: bool = msg_send![settings, respondsToSelector: sel!(alertStyle)];
             (
                 msg_send![settings, authorizationStatus],
                 msg_send![settings, alertSetting],
                 msg_send![settings, badgeSetting],
-                (has_style == YES).then(|| msg_send![settings, alertStyle]),
+                has_style.then(|| msg_send![settings, alertStyle]),
             )
         };
         if log {
@@ -325,22 +322,21 @@ fn read_settings(_log: bool) {}
 /// notification silently when its app is active), takes the answers to notifications, and
 /// registers the actions on a thread's notification.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn show_while_active() {
-    use objc::declare::ClassDecl;
-    use objc::runtime::{Class, Object, Protocol, Sel};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::ClassBuilder;
+    use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Sel};
+    use objc2::{class, msg_send, sel};
     use std::sync::Once;
 
     // Banner, list (Notification Center) and sound.
     const PRESENT: usize = (1 << 4) | (1 << 3) | (1 << 1);
 
     extern "C" fn will_present(
-        _: &Object,
+        _: &AnyObject,
         _: Sel,
-        _center: *mut Object,
-        _notification: *mut Object,
-        handler: *mut Object,
+        _center: *mut AnyObject,
+        _notification: *mut AnyObject,
+        handler: *mut AnyObject,
     ) {
         if handler.is_null() {
             return;
@@ -352,25 +348,25 @@ pub fn show_while_active() {
 
     // May be called on any thread: it only reads the response and posts an event.
     extern "C" fn did_receive(
-        _: &Object,
+        _: &AnyObject,
         _: Sel,
-        _center: *mut Object,
-        response: *mut Object,
-        handler: *mut Object,
+        _center: *mut AnyObject,
+        response: *mut AnyObject,
+        handler: *mut AnyObject,
     ) {
         // SAFETY: the framework passes a live UNNotificationResponse and completion block;
         // strings are copied out before returning, inside a pool of our own.
         unsafe {
-            objc::rc::autoreleasepool(|| {
+            objc2::rc::autoreleasepool(|_| {
                 if response.is_null() {
                     return;
                 }
                 let action = rust_string(msg_send![response, actionIdentifier]);
-                let notification: *mut Object = msg_send![response, notification];
+                let notification: *mut AnyObject = msg_send![response, notification];
                 if notification.is_null() {
                     return;
                 }
-                let request: *mut Object = msg_send![notification, request];
+                let request: *mut AnyObject = msg_send![notification, request];
                 if request.is_null() {
                     return;
                 }
@@ -395,10 +391,11 @@ pub fn show_while_active() {
         return;
     }
     SET.call_once(|| {
-        let Some(mut decl) = ClassDecl::new("NimbraNotificationDelegate", class!(NSObject)) else {
+        let Some(mut decl) = ClassBuilder::new(c"NimbraNotificationDelegate", class!(NSObject))
+        else {
             return;
         };
-        if let Some(protocol) = Protocol::get("UNUserNotificationCenterDelegate") {
+        if let Some(protocol) = AnyProtocol::get(c"UNUserNotificationCenterDelegate") {
             decl.add_protocol(protocol);
         }
         // SAFETY: the signatures match the delegate methods
@@ -407,21 +404,21 @@ pub fn show_while_active() {
         unsafe {
             decl.add_method(
                 sel!(userNotificationCenter:willPresentNotification:withCompletionHandler:),
-                will_present as extern "C" fn(&Object, Sel, *mut Object, *mut Object, *mut Object),
+                will_present as extern "C" fn(_, _, _, _, _),
             );
             decl.add_method(
                 sel!(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:),
-                did_receive as extern "C" fn(&Object, Sel, *mut Object, *mut Object, *mut Object),
+                did_receive as extern "C" fn(_, _, _, _, _),
             );
         }
         decl.register();
-        let Some(class) = Class::get("NimbraNotificationDelegate") else {
+        let Some(class) = AnyClass::get(c"NimbraNotificationDelegate") else {
             return;
         };
         // SAFETY: main thread; the delegate is created once and deliberately never freed,
         // because the notification center only keeps a weak reference to it.
         unsafe {
-            let delegate: *mut Object = msg_send![class, new];
+            let delegate: *mut AnyObject = msg_send![class, new];
             let center = center();
             let _: () = msg_send![center, setDelegate: delegate];
         }
@@ -432,10 +429,9 @@ pub fn show_while_active() {
 /// Gives a mail notification its buttons (`buttons`), in the language shown; again after
 /// the language or the buttons change, so the next notification's follow them.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn set_buttons() {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     if !available() {
         return;
@@ -445,29 +441,29 @@ pub fn set_buttons() {
     unsafe {
         let center = center();
         // No options: the action runs without bringing Nimbra forward.
-        let action = |id: &str, title: &str| -> *mut Object {
+        let action = |id: &str, title: &str| -> *mut AnyObject {
             msg_send![class!(UNNotificationAction),
-                actionWithIdentifier: ns_string(id) title: ns_string(title) options: 0usize]
+                actionWithIdentifier: ns_string(id), title: ns_string(title), options: 0usize]
         };
-        let actions: Vec<*mut Object> = buttons()
+        let actions: Vec<*mut AnyObject> = buttons()
             .iter()
             .map(|(id, label)| action(id, label))
             .collect();
         if actions.iter().any(|a| a.is_null()) {
             return;
         }
-        let actions: *mut Object = msg_send![class!(NSArray),
-            arrayWithObjects: actions.as_ptr() count: actions.len()];
-        let intents: *mut Object = msg_send![class!(NSArray), array];
-        let category: *mut Object = msg_send![class!(UNNotificationCategory),
-            categoryWithIdentifier: ns_string(CATEGORY)
-                           actions: actions
-                 intentIdentifiers: intents
+        let actions: *mut AnyObject = msg_send![class!(NSArray),
+            arrayWithObjects: actions.as_ptr(), count: actions.len()];
+        let intents: *mut AnyObject = msg_send![class!(NSArray), array];
+        let category: *mut AnyObject = msg_send![class!(UNNotificationCategory),
+            categoryWithIdentifier: ns_string(CATEGORY),
+                           actions: actions,
+                 intentIdentifiers: intents,
                            options: 0usize];
         if category.is_null() {
             return;
         }
-        let categories: *mut Object = msg_send![class!(NSSet), setWithObject: category];
+        let categories: *mut AnyObject = msg_send![class!(NSSet), setWithObject: category];
         let _: () = msg_send![center, setNotificationCategories: categories];
     }
 }
@@ -475,10 +471,9 @@ pub fn set_buttons() {
 /// Wait for the system's answer before trying a sample notification. An error
 /// differs from a user declining permission.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub async fn authorize() -> Option<bool> {
-    use objc::runtime::Object;
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
     match query_settings(false).await.ok()? {
         Access::Ready => return Some(true),
         Access::NotAsked => {}
@@ -491,7 +486,7 @@ pub async fn authorize() -> Option<bool> {
         let done = std::cell::Cell::new(Some(done));
         let handler = block2::RcBlock::new(
             move |granted: objc2::runtime::Bool, error: *mut objc2::runtime::AnyObject| {
-                let error: *mut Object = error.cast();
+                let error: *mut AnyObject = error.cast();
                 if let Some(done) = done.take() {
                     let result = if error.is_null() {
                         Some(granted.as_bool())
@@ -507,7 +502,7 @@ pub async fn authorize() -> Option<bool> {
         // SAFETY: main thread, inside an app bundle. The framework copies the
         // completion block and keeps it until the answer arrives.
         unsafe {
-            let _: () = msg_send![center(), requestAuthorizationWithOptions: OPTIONS
+            let _: () = msg_send![center(), requestAuthorizationWithOptions: OPTIONS,
                                                      completionHandler: &*handler];
         }
     }
@@ -519,9 +514,8 @@ pub async fn authorize() -> Option<bool> {
 /// Log only the system domain and numeric code. NSError's description and user
 /// info can contain details of the message.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
-unsafe fn log_error(step: &str, error: *mut objc::runtime::Object) {
-    use objc::{msg_send, sel, sel_impl};
+unsafe fn log_error(step: &str, error: *mut objc2::runtime::AnyObject) {
+    use objc2::msg_send;
     // SAFETY: callers check the NSError passed to a completion block for null.
     unsafe {
         let code: isize = msg_send![error, code];
@@ -569,10 +563,9 @@ pub fn welcome_sound() {
 /// Plays one of the app's own sounds (in its Resources) now. Nothing when it has none (a
 /// bare debug binary).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 fn play(name: &str) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     let bundled = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources").join(name)));
@@ -592,13 +585,14 @@ fn play(name: &str) {
     // next one replaces it, so it plays to the end.
     unsafe {
         if let Some(old) = PLAYING.with(|p| p.take()) {
-            let old = old as *mut Object;
-            let _: () = msg_send![old, stop];
+            let old = old as *mut AnyObject;
+            let _: bool = msg_send![old, stop];
             let _: () = msg_send![old, release];
         }
-        let sound: *mut Object = msg_send![class!(NSSound), alloc];
-        let sound: *mut Object = msg_send![sound, initWithContentsOfFile: ns_string(&path.to_string_lossy())
-                                                   byReference: true];
+        let sound: *mut AnyObject = msg_send![class!(NSSound), alloc];
+        let sound: *mut AnyObject = msg_send![sound,
+            initWithContentsOfFile: ns_string(&path.to_string_lossy()),
+                       byReference: true];
         if sound.is_null() {
             return;
         }
@@ -703,13 +697,11 @@ pub struct Sender<'a> {
 /// entitlement (`communicates`), the sender's picture stands in for the app's icon, as in
 /// Messages; without it, the picture shows beside the text.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn show_from(id: &str, title: &str, body: &str, sound: bool, sender: Option<Sender<'_>>) {
     submit(id, title, body, sound, sender, None);
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 fn submit(
     id: &str,
     title: &str,
@@ -718,8 +710,8 @@ fn submit(
     sender: Option<Sender<'_>>,
     done: Option<futures::channel::oneshot::Sender<TestStatus>>,
 ) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     if !available() {
         return;
     }
@@ -727,7 +719,7 @@ fn submit(
     // SAFETY: main thread, inside an app bundle; every object created here is autoreleased
     // or released before returning.
     unsafe {
-        let content: *mut Object = msg_send![class!(UNMutableNotificationContent), new];
+        let content: *mut AnyObject = msg_send![class!(UNMutableNotificationContent), new];
         if content.is_null() {
             return;
         }
@@ -736,7 +728,7 @@ fn submit(
         if sound {
             // Nimbra's own chime (from assets/sounds, installed by `mail_sound`), or the
             // system's when the app has none.
-            let sound: *mut Object = match mail_sound() {
+            let sound: *mut AnyObject = match mail_sound() {
                 Some(name) => {
                     msg_send![class!(UNNotificationSound), soundNamed: ns_string(name)]
                 }
@@ -751,7 +743,7 @@ fn submit(
                 let _: () = msg_send![content, setCategoryIdentifier: ns_string(CATEGORY)];
             }
         }
-        let mut shown: *mut Object = content;
+        let mut shown: *mut AnyObject = content;
         if let Some(sender) = &sender {
             let conversation = about.as_ref().map_or(id, |about| about.thread.as_str());
             let from = if communicates() {
@@ -767,13 +759,13 @@ fn submit(
                 shown = from;
             }
         }
-        let nil: *mut Object = std::ptr::null_mut();
-        let request: *mut Object = msg_send![class!(UNNotificationRequest),
-            requestWithIdentifier: ns_string(id) content: shown trigger: nil];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let request: *mut AnyObject = msg_send![class!(UNNotificationRequest),
+            requestWithIdentifier: ns_string(id), content: shown, trigger: nil];
         if !request.is_null() {
             let done = std::cell::Cell::new(done);
             let handler = block2::RcBlock::new(move |error: *mut objc2::runtime::AnyObject| {
-                let error: *mut Object = error.cast();
+                let error: *mut AnyObject = error.cast();
                 if !error.is_null() {
                     // The framework supplies a live NSError for this callback.
                     log_error("submission", error);
@@ -787,7 +779,9 @@ fn submit(
                     done.send(result).ok();
                 }
             });
-            let _: () = msg_send![center(), addNotificationRequest: request withCompletionHandler: &*handler];
+            let _: () = msg_send![center(),
+                addNotificationRequest: request,
+                 withCompletionHandler: &*handler];
         }
         let _: () = msg_send![content, release];
     }
@@ -840,14 +834,13 @@ fn communicates() -> bool {
 /// `content` as a message from `sender` (Intents' `INSendMessageIntent`, donated as an
 /// incoming interaction): its picture in the icon's place. Null when the system refuses it.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 unsafe fn from_sender(
-    content: *mut objc::runtime::Object,
+    content: *mut objc2::runtime::AnyObject,
     sender: &Sender<'_>,
     conversation: &str,
-) -> *mut objc::runtime::Object {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+) -> *mut objc2::runtime::AnyObject {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     #[link(name = "Intents", kind = "framework")]
     unsafe extern "C" {}
     /// `INPersonHandleTypeEmailAddress`, `INOutgoingMessageTypeOutgoingMessageText` and
@@ -855,49 +848,50 @@ unsafe fn from_sender(
     const EMAIL: isize = 1;
     const TEXT: isize = 1;
     const INCOMING: isize = 2;
-    let nil: *mut Object = std::ptr::null_mut();
+    let nil: *mut AnyObject = std::ptr::null_mut();
     // SAFETY: main thread; every object made here is autoreleased or released, and the
     // classes exist from macOS 12, which the app requires for notifications.
     unsafe {
-        let handle: *mut Object = msg_send![class!(INPersonHandle), alloc];
-        let handle: *mut Object =
-            msg_send![handle, initWithValue: ns_string(sender.address) type: EMAIL];
-        let image: *mut Object = match sender.picture {
+        let handle: *mut AnyObject = msg_send![class!(INPersonHandle), alloc];
+        let handle: *mut AnyObject =
+            msg_send![handle, initWithValue: ns_string(sender.address), type: EMAIL];
+        let image: *mut AnyObject = match sender.picture {
             Some(bytes) => {
-                let data: *mut Object = msg_send![class!(NSData),
-                    dataWithBytes: bytes.as_ptr() length: bytes.len()];
+                let data: *mut AnyObject = msg_send![class!(NSData),
+                    dataWithBytes: bytes.as_ptr().cast::<std::ffi::c_void>(), length: bytes.len()];
                 msg_send![class!(INImage), imageWithImageData: data]
             }
             None => nil,
         };
-        let person: *mut Object = msg_send![class!(INPerson), alloc];
-        let person: *mut Object = msg_send![person,
-            initWithPersonHandle: handle
-            nameComponents: nil
-            displayName: ns_string(sender.name)
-            image: image
-            contactIdentifier: nil
+        let person: *mut AnyObject = msg_send![class!(INPerson), alloc];
+        let person: *mut AnyObject = msg_send![person,
+            initWithPersonHandle: handle,
+            nameComponents: nil,
+            displayName: ns_string(sender.name),
+            image: image,
+            contactIdentifier: nil,
             customIdentifier: ns_string(sender.address)];
-        let intent: *mut Object = msg_send![class!(INSendMessageIntent), alloc];
-        let intent: *mut Object = msg_send![intent,
-            initWithRecipients: nil
-            outgoingMessageType: TEXT
-            content: nil
-            speakableGroupName: nil
-            conversationIdentifier: ns_string(conversation)
-            serviceName: nil
-            sender: person
+        let intent: *mut AnyObject = msg_send![class!(INSendMessageIntent), alloc];
+        let intent: *mut AnyObject = msg_send![intent,
+            initWithRecipients: nil,
+            outgoingMessageType: TEXT,
+            content: nil,
+            speakableGroupName: nil,
+            conversationIdentifier: ns_string(conversation),
+            serviceName: nil,
+            sender: person,
             attachments: nil];
         if !image.is_null() {
-            let _: () = msg_send![intent, setImage: image forParameterNamed: ns_string("sender")];
+            let _: () = msg_send![intent, setImage: image, forParameterNamed: ns_string("sender")];
         }
-        let interaction: *mut Object = msg_send![class!(INInteraction), alloc];
-        let interaction: *mut Object = msg_send![interaction, initWithIntent: intent response: nil];
+        let interaction: *mut AnyObject = msg_send![class!(INInteraction), alloc];
+        let interaction: *mut AnyObject =
+            msg_send![interaction, initWithIntent: intent, response: nil];
         let _: () = msg_send![interaction, setDirection: INCOMING];
         let _: () = msg_send![interaction, donateInteractionWithCompletion: nil];
-        let mut error: *mut Object = nil;
-        let updated: *mut Object =
-            msg_send![content, contentByUpdatingWithProvider: intent error: &mut error];
+        let mut error: *mut AnyObject = nil;
+        let updated: *mut AnyObject =
+            msg_send![content, contentByUpdatingWithProvider: intent, error: &mut error];
         let _: () = msg_send![interaction, release];
         let _: () = msg_send![intent, release];
         let _: () = msg_send![person, release];
@@ -910,10 +904,9 @@ unsafe fn from_sender(
 /// own store when the request is added, so it is written to one of its own first and left
 /// for the system to take.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
-unsafe fn attach(content: *mut objc::runtime::Object, picture: &[u8]) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+unsafe fn attach(content: *mut objc2::runtime::AnyObject, picture: &[u8]) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     let extension = match picture {
         [0x89, b'P', b'N', b'G', ..] => "png",
         [0xff, 0xd8, ..] => "jpg",
@@ -932,18 +925,18 @@ unsafe fn attach(content: *mut objc::runtime::Object, picture: &[u8]) {
     // SAFETY: called from `show_with_picture` on the main thread with a live content object;
     // the URL and array are autoreleased.
     unsafe {
-        let url: *mut Object =
+        let url: *mut AnyObject =
             msg_send![class!(NSURL), fileURLWithPath: ns_string(&path.to_string_lossy())];
-        let nil: *mut Object = std::ptr::null_mut();
-        let mut error: *mut Object = std::ptr::null_mut();
-        let attachment: *mut Object = msg_send![class!(UNNotificationAttachment),
-            attachmentWithIdentifier: ns_string("sender") URL: url options: nil error: &mut error];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let attachment: *mut AnyObject = msg_send![class!(UNNotificationAttachment),
+            attachmentWithIdentifier: ns_string("sender"), URL: url, options: nil, error: &mut error];
         if attachment.is_null() {
             // Refused: the system will not take it.
             let _ = std::fs::remove_file(&path);
             return;
         }
-        let attachments: *mut Object = msg_send![class!(NSArray), arrayWithObject: attachment];
+        let attachments: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: attachment];
         let _: () = msg_send![content, setAttachments: attachments];
     }
 }
@@ -951,18 +944,17 @@ unsafe fn attach(content: *mut objc::runtime::Object, picture: &[u8]) {
 /// Takes a thread's notification out of Notification Center (read, archived or deleted
 /// here). Asynchronous; nothing happens when there is none.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn withdraw(account: &str, thread: &str) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     if !available() {
         return;
     }
     // SAFETY: main thread, inside an app bundle; the strings and array are autoreleased.
     unsafe {
         let ids = ids_of(account, thread).map(|id| ns_string(&id));
-        let ids: *mut Object =
-            msg_send![class!(NSArray), arrayWithObjects: ids.as_ptr() count: ids.len()];
+        let ids: *mut AnyObject =
+            msg_send![class!(NSArray), arrayWithObjects: ids.as_ptr(), count: ids.len()];
         if !ids.is_null() {
             let _: () = msg_send![center(), removeDeliveredNotificationsWithIdentifiers: ids];
         }

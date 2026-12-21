@@ -218,23 +218,22 @@ pub use platform::{
 };
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod platform {
     use std::ffi::{CStr, c_char, c_void};
     use std::sync::Once;
 
-    use objc::declare::ClassDecl;
-    use objc::runtime::{BOOL, Class, NO, Object, Sel, YES};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::ClassBuilder;
+    use objc2::runtime::{AnyClass, AnyObject, Sel};
+    use objc2::{class, msg_send, sel};
 
     use super::{DisplayOptions, Event, MailApp, post};
 
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {
-        static NSWorkspaceDidWakeNotification: *mut Object;
-        static NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification: *mut Object;
-        static NSAppearanceNameAqua: *mut Object;
-        static NSAppearanceNameDarkAqua: *mut Object;
+        static NSWorkspaceDidWakeNotification: *mut AnyObject;
+        static NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification: *mut AnyObject;
+        static NSAppearanceNameAqua: *mut AnyObject;
+        static NSAppearanceNameDarkAqua: *mut AnyObject;
     }
 
     #[link(name = "Network", kind = "framework")]
@@ -256,17 +255,19 @@ mod platform {
     const UTF8: usize = 4;
 
     /// An autoreleased NSString. Main thread or inside an autorelease pool.
-    unsafe fn ns_string(text: &str) -> *mut Object {
+    unsafe fn ns_string(text: &str) -> *mut AnyObject {
         // SAFETY: the bytes are valid for their length; the string copies them.
         unsafe {
-            let string: *mut Object = msg_send![class!(NSString), alloc];
-            let string: *mut Object =
-                msg_send![string, initWithBytes: text.as_ptr() length: text.len() encoding: UTF8];
+            let string: *mut AnyObject = msg_send![class!(NSString), alloc];
+            let string: *mut AnyObject = msg_send![string,
+                initWithBytes: text.as_ptr().cast::<std::ffi::c_void>(),
+                       length: text.len(),
+                     encoding: UTF8];
             msg_send![string, autorelease]
         }
     }
 
-    unsafe fn rust_string(string: *mut Object) -> Option<String> {
+    unsafe fn rust_string(string: *mut AnyObject) -> Option<String> {
         if string.is_null() {
             return None;
         }
@@ -296,14 +297,20 @@ mod platform {
         // SAFETY: main thread; the dictionary and its key and value are made here and
         // autoreleased, and NSUserDefaults lives for the life of the process.
         unsafe {
-            let defaults: *mut Object = msg_send![class!(NSUserDefaults), standardUserDefaults];
+            let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
             if defaults.is_null() {
                 return;
             }
-            let on: *mut Object = msg_send![class!(NSNumber), numberWithBool: YES];
+            let on: *mut AnyObject = msg_send![class!(NSNumber), numberWithBool: true];
             let key = ns_string("WebContinuousSpellCheckingEnabled");
-            let values: *mut Object =
-                msg_send![class!(NSDictionary), dictionaryWithObject: on forKey: key];
+            if on.is_null() || key.is_null() {
+                return;
+            }
+            let values: *mut AnyObject =
+                msg_send![class!(NSDictionary), dictionaryWithObject: on, forKey: key];
+            if values.is_null() {
+                return;
+            }
             let _: () = msg_send![defaults, registerDefaults: values];
         }
     }
@@ -318,17 +325,17 @@ mod platform {
         // SAFETY: main thread; NSProcessInfo lives for the life of the process and the
         // returned activity token is retained for the life of the app.
         unsafe {
-            let info: *mut Object = msg_send![class!(NSProcessInfo), processInfo];
+            let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
             if info.is_null() {
                 return;
             }
-            let token: *mut Object = msg_send![
+            let token: *mut AnyObject = msg_send![
                 info,
-                beginActivityWithOptions: OPTIONS
+                beginActivityWithOptions: OPTIONS,
                                   reason: ns_string("Checking for new mail")
             ];
             if !token.is_null() {
-                let _: *mut Object = msg_send![token, retain];
+                let _: *mut AnyObject = msg_send![token, retain];
             }
         }
     }
@@ -345,7 +352,7 @@ mod platform {
         observe(options, true);
     }
 
-    fn observe(name: *mut Object, options: bool) {
+    fn observe(name: *mut AnyObject, options: bool) {
         let block = block2::RcBlock::new(move |_note: *mut objc2::runtime::AnyObject| {
             if options {
                 super::read_display_options();
@@ -358,20 +365,20 @@ mod platform {
         // center copies the block; the observer it returns is retained here and kept for
         // the life of the app, as the observation is.
         unsafe {
-            let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
             if workspace.is_null() || name.is_null() {
                 return;
             }
-            let center: *mut Object = msg_send![workspace, notificationCenter];
-            let main: *mut Object = msg_send![class!(NSOperationQueue), mainQueue];
+            let center: *mut AnyObject = msg_send![workspace, notificationCenter];
+            let main: *mut AnyObject = msg_send![class!(NSOperationQueue), mainQueue];
             if center.is_null() || main.is_null() {
                 return;
             }
-            let nil: *mut Object = std::ptr::null_mut();
-            let observer: *mut Object = msg_send![center,
-                addObserverForName: name object: nil queue: main usingBlock: &*block];
+            let nil: *mut AnyObject = std::ptr::null_mut();
+            let observer: *mut AnyObject = msg_send![center,
+                addObserverForName: name, object: nil, queue: main, usingBlock: &*block];
             if !observer.is_null() {
-                let _: *mut Object = msg_send![observer, retain];
+                let _: *mut AnyObject = msg_send![observer, retain];
             }
         }
     }
@@ -380,49 +387,42 @@ mod platform {
     /// whichever windows are shown.
     fn observe_appearance() {
         extern "C" fn changed(
-            _: &Object,
+            _: &AnyObject,
             _: Sel,
-            _key: *mut Object,
-            _object: *mut Object,
-            _change: *mut Object,
+            _key: *mut AnyObject,
+            _object: *mut AnyObject,
+            _change: *mut AnyObject,
             _context: *mut c_void,
         ) {
             post(Event::Appearance);
         }
-        let Some(mut decl) = ClassDecl::new("NimbraAppearanceObserver", class!(NSObject)) else {
+        let Some(mut decl) = ClassBuilder::new(c"NimbraAppearanceObserver", class!(NSObject))
+        else {
             return;
         };
         // SAFETY: the signature matches observeValueForKeyPath:ofObject:change:context:.
         unsafe {
             decl.add_method(
                 sel!(observeValueForKeyPath:ofObject:change:context:),
-                changed
-                    as extern "C" fn(
-                        &Object,
-                        Sel,
-                        *mut Object,
-                        *mut Object,
-                        *mut Object,
-                        *mut c_void,
-                    ),
+                changed as extern "C" fn(_, _, _, _, _, _),
             );
         }
         decl.register();
-        let Some(class) = Class::get("NimbraAppearanceObserver") else {
+        let Some(class) = AnyClass::get(c"NimbraAppearanceObserver") else {
             return;
         };
         // SAFETY: main thread. KVO does not retain the observer: it is made once and kept
         // for the life of the app, which is as long as NSApp is observed.
         unsafe {
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             if app.is_null() {
                 return;
             }
-            let observer: *mut Object = msg_send![class, new];
+            let observer: *mut AnyObject = msg_send![class, new];
             let nil: *mut c_void = std::ptr::null_mut();
-            let _: () = msg_send![app, addObserver: observer
-                                        forKeyPath: ns_string("effectiveAppearance")
-                                           options: 0usize
+            let _: () = msg_send![app, addObserver: observer,
+                                        forKeyPath: ns_string("effectiveAppearance"),
+                                           options: 0usize,
                                            context: nil];
         }
     }
@@ -477,18 +477,18 @@ mod platform {
     pub fn display_options() -> DisplayOptions {
         // SAFETY: main thread; the shared workspace lives as long as the app.
         unsafe {
-            let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
             if workspace.is_null() {
                 return DisplayOptions::default();
             }
-            let motion: BOOL = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
-            let transparency: BOOL =
+            let motion: bool = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
+            let transparency: bool =
                 msg_send![workspace, accessibilityDisplayShouldReduceTransparency];
-            let contrast: BOOL = msg_send![workspace, accessibilityDisplayShouldIncreaseContrast];
+            let contrast: bool = msg_send![workspace, accessibilityDisplayShouldIncreaseContrast];
             DisplayOptions {
-                reduce_motion: motion != NO,
-                reduce_transparency: transparency != NO,
-                increase_contrast: contrast != NO,
+                reduce_motion: motion,
+                reduce_transparency: transparency,
+                increase_contrast: contrast,
             }
         }
     }
@@ -498,11 +498,11 @@ mod platform {
     pub fn set_app_appearance(dark: Option<bool>) {
         // SAFETY: main thread; NSApp and the named appearances live as long as the app.
         unsafe {
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             if app.is_null() {
                 return;
             }
-            let appearance: *mut Object = match dark {
+            let appearance: *mut AnyObject = match dark {
                 None => std::ptr::null_mut(),
                 Some(dark) => {
                     let name = if dark {
@@ -522,12 +522,12 @@ mod platform {
     pub fn app_is_active() -> bool {
         // SAFETY: main thread; NSApp exists once the app runs.
         unsafe {
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             if app.is_null() {
                 return false;
             }
-            let active: BOOL = msg_send![app, isActive];
-            active != NO
+            let active: bool = msg_send![app, isActive];
+            active
         }
     }
 
@@ -536,11 +536,11 @@ mod platform {
         // SAFETY: main thread. The global defaults hold `AppleInterfaceStyle` = "Dark" while
         // the Mac is dark (also under Auto); it is absent in light.
         unsafe {
-            let defaults: *mut Object = msg_send![class!(NSUserDefaults), standardUserDefaults];
+            let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
             if defaults.is_null() {
                 return false;
             }
-            let style: *mut Object =
+            let style: *mut AnyObject =
                 msg_send![defaults, stringForKey: ns_string("AppleInterfaceStyle")];
             rust_string(style).is_some_and(|style| style.eq_ignore_ascii_case("dark"))
         }
@@ -552,16 +552,16 @@ mod platform {
         // SAFETY: main thread; every menu and item is checked for null before use, and
         // titles are compared as NSStrings made here.
         unsafe {
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             if app.is_null() {
                 return;
             }
-            let mut menu: *mut Object = msg_send![app, mainMenu];
+            let mut menu: *mut AnyObject = msg_send![app, mainMenu];
             for title in path {
                 if menu.is_null() {
                     return;
                 }
-                let item: *mut Object = msg_send![menu, itemWithTitle: ns_string(title)];
+                let item: *mut AnyObject = msg_send![menu, itemWithTitle: ns_string(title)];
                 if item.is_null() {
                     return;
                 }
@@ -573,13 +573,13 @@ mod platform {
             let wanted = ns_string(checked);
             let count: isize = msg_send![menu, numberOfItems];
             for index in 0..count {
-                let item: *mut Object = msg_send![menu, itemAtIndex: index];
+                let item: *mut AnyObject = msg_send![menu, itemAtIndex: index];
                 if item.is_null() {
                     continue;
                 }
-                let title: *mut Object = msg_send![item, title];
-                let same: BOOL = msg_send![title, isEqualToString: wanted];
-                let state: isize = if same != NO { 1 } else { 0 };
+                let title: *mut AnyObject = msg_send![item, title];
+                let same: bool = msg_send![title, isEqualToString: wanted];
+                let state: isize = if same { 1 } else { 0 };
                 let _: () = msg_send![item, setState: state];
             }
         }
@@ -587,16 +587,16 @@ mod platform {
 
     /// Thread-safe: `URLForApplicationToOpenURL:` may be called from any thread.
     pub fn default_mail_app() -> Option<MailApp> {
-        objc::rc::autoreleasepool(|| {
+        objc2::rc::autoreleasepool(|_| {
             // SAFETY: inside an autorelease pool; each object is checked for null.
             unsafe {
-                let url: *mut Object =
+                let url: *mut AnyObject =
                     msg_send![class!(NSURL), URLWithString: ns_string("mailto:")];
-                let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+                let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
                 if url.is_null() || workspace.is_null() {
                     return None;
                 }
-                let app: *mut Object = msg_send![workspace, URLForApplicationToOpenURL: url];
+                let app: *mut AnyObject = msg_send![workspace, URLForApplicationToOpenURL: url];
                 if app.is_null() {
                     return Some(MailApp {
                         ours: false,
@@ -605,26 +605,26 @@ mod platform {
                 }
                 // This copy of Nimbra, not just any with its bundle id (an older one in
                 // Applications, a build elsewhere).
-                let main: *mut Object = msg_send![class!(NSBundle), mainBundle];
-                let ours: *mut Object = if main.is_null() {
+                let main: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
+                let ours: *mut AnyObject = if main.is_null() {
                     std::ptr::null_mut()
                 } else {
                     msg_send![main, bundleURL]
                 };
-                let real_path = |url: *mut Object| -> Option<String> {
+                let real_path = |url: *mut AnyObject| -> Option<String> {
                     if url.is_null() {
                         return None;
                     }
-                    let url: *mut Object = msg_send![url, URLByResolvingSymlinksInPath];
+                    let url: *mut AnyObject = msg_send![url, URLByResolvingSymlinksInPath];
                     if url.is_null() {
                         return None;
                     }
-                    let path: *mut Object = msg_send![url, path];
+                    let path: *mut AnyObject = msg_send![url, path];
                     rust_string(path).map(|path| path.trim_end_matches('/').to_string())
                 };
                 let is_ours = real_path(ours).is_some_and(|ours| real_path(app) == Some(ours));
-                let path: *mut Object = msg_send![app, path];
-                let files: *mut Object = msg_send![class!(NSFileManager), defaultManager];
+                let path: *mut AnyObject = msg_send![app, path];
+                let files: *mut AnyObject = msg_send![class!(NSFileManager), defaultManager];
                 let name = if path.is_null() || files.is_null() {
                     None
                 } else {
@@ -652,20 +652,20 @@ mod platform {
         // SAFETY: main thread; every object is checked for null, and the block is copied to
         // the heap, where the workspace retains it until it has called it.
         unsafe {
-            let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
-            let main: *mut Object = msg_send![class!(NSBundle), mainBundle];
-            let app: *mut Object = if main.is_null() {
+            let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let main: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
+            let app: *mut AnyObject = if main.is_null() {
                 std::ptr::null_mut()
             } else {
                 msg_send![main, bundleURL]
             };
             let selector = sel!(setDefaultApplicationAtURL:toOpenURLsWithScheme:completionHandler:);
-            let can: BOOL = if workspace.is_null() {
-                NO
+            let can: bool = if workspace.is_null() {
+                false
             } else {
                 msg_send![workspace, respondsToSelector: selector]
             };
-            if app.is_null() || can == NO {
+            if app.is_null() || !can {
                 finish(Err("not available".into()));
                 return answer;
             }
@@ -673,13 +673,13 @@ mod platform {
             // keeping their current app when macOS asked (NSUserCancelledError).
             const CANCELLED: isize = 3072;
             let handler = block2::RcBlock::new(move |error: *mut objc2::runtime::AnyObject| {
-                let error: *mut Object = error.cast();
-                objc::rc::autoreleasepool(|| {
+                let error: *mut AnyObject = error.cast();
+                objc2::rc::autoreleasepool(|_| {
                     finish(if error.is_null() {
                         Ok(())
                     } else {
                         let code: isize = msg_send![error, code];
-                        let message: *mut Object = msg_send![error, localizedDescription];
+                        let message: *mut AnyObject = msg_send![error, localizedDescription];
                         Err(if code == CANCELLED {
                             String::new()
                         } else {
@@ -688,8 +688,8 @@ mod platform {
                     });
                 })
             });
-            let _: () = msg_send![workspace, setDefaultApplicationAtURL: app
-                                                  toOpenURLsWithScheme: ns_string("mailto")
+            let _: () = msg_send![workspace, setDefaultApplicationAtURL: app,
+                                                  toOpenURLsWithScheme: ns_string("mailto"),
                                                      completionHandler: &*handler];
         }
         answer

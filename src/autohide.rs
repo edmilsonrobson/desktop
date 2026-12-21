@@ -166,11 +166,10 @@ fn spring(t: f32) -> f32 {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod platform {
     use crate::appkit::{NSPoint, NSRect, ns_window};
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     use super::Pointer;
 
@@ -201,7 +200,7 @@ mod platform {
             if level && (0. ..=near).contains(&x) {
                 let screen: NSPoint = msg_send![class!(NSEvent), mouseLocation];
                 let top: isize = msg_send![class!(NSWindow),
-                    windowNumberAtPoint: screen
+                    windowNumberAtPoint: screen,
                     belowWindowWithWindowNumber: 0isize];
                 let mine: isize = msg_send![ns_window, windowNumber];
                 if top != mine {
@@ -234,7 +233,7 @@ mod platform {
         // SAFETY: the window's own three standard buttons (NSWindowButton 0, 1 and 2) and
         // plain geometry getters, on the main thread.
         unsafe {
-            let mut buttons = [std::ptr::null_mut::<Object>(); 3];
+            let mut buttons = [std::ptr::null_mut::<AnyObject>(); 3];
             for (kind, button) in buttons.iter_mut().enumerate() {
                 *button = msg_send![ns_window, standardWindowButton: kind];
                 if button.is_null() {
@@ -265,13 +264,13 @@ mod platform {
             // that view is, never assumed to be the stock title bar, which GPUI (0.3 on)
             // makes taller when it places them (`move_traffic_light`).
             let outer: NSRect = msg_send![ns_window, frame];
-            let parent: *mut Object = msg_send![buttons[0], superview];
+            let parent: *mut AnyObject = msg_send![buttons[0], superview];
             if parent.is_null() {
                 return;
             }
             let bounds: NSRect = msg_send![parent, bounds];
             let in_window: NSRect =
-                msg_send![parent, convertRect: bounds toView: std::ptr::null_mut::<Object>()];
+                msg_send![parent, convertRect: bounds, toView: std::ptr::null_mut::<AnyObject>()];
             let y = outer.size.height - LIGHTS_TOP - frames[0].size.height - in_window.origin.y
                 + bounds.origin.y;
             let to = |kind: usize| NSPoint {

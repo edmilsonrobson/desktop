@@ -166,33 +166,33 @@ pub fn choose(key: &str) {
 /// closed: it reads the choice from the app's preferences (`DockIcon`) and shows it again
 /// when told it changed. Only for a kept choice: sample mail and screenshots change nothing.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 fn tell_dock(key: &str) {
-    use objc::runtime::{BOOL, Object, YES};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     if !crate::window_frame::kept() {
         return;
     }
     // SAFETY: main thread. The strings are made here and autoreleased; the defaults and the
     // notification centre are the shared ones, checked for nil before use.
     unsafe {
-        let string = |text: &str| -> *mut Object {
+        let string = |text: &str| -> *mut AnyObject {
             let text = std::ffi::CString::new(text).unwrap_or_default();
             msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()]
         };
-        let defaults: *mut Object = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
         if !defaults.is_null() {
-            let _: () = msg_send![defaults, setObject: string(key) forKey: string("DockIcon")];
-            let _: BOOL = msg_send![defaults, synchronize];
+            let _: () = msg_send![defaults, setObject: string(key), forKey: string("DockIcon")];
+            let _: bool = msg_send![defaults, synchronize];
         }
-        let center: *mut Object = msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
+        let center: *mut AnyObject =
+            msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
         if !center.is_null() {
-            let nil: *mut Object = std::ptr::null_mut();
+            let nil: *mut AnyObject = std::ptr::null_mut();
             let _: () = msg_send![center,
-                postNotificationName: string("com.riangle.nimbra.DockIconChanged")
-                object: nil
-                userInfo: nil
-                deliverImmediately: YES];
+                postNotificationName: string("com.riangle.nimbra.DockIconChanged"),
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true];
         }
     }
 }
@@ -205,22 +205,22 @@ fn find(key: &str) -> Option<&'static Choice> {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 fn show(choice: &Choice) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     // SAFETY: main thread. The NSData copies the bytes; the NSImage made from it is handed
     // to NSApp, which keeps it, and released here. Nil puts the bundle's own icon back.
     unsafe {
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         if app.is_null() {
             return;
         }
-        let image: *mut Object = match choice.png {
+        let image: *mut AnyObject = match choice.png {
             Some(png) => {
-                let data: *mut Object =
-                    msg_send![class!(NSData), dataWithBytes: png.as_ptr() length: png.len()];
-                let image: *mut Object = msg_send![class!(NSImage), alloc];
+                let bytes = png.as_ptr().cast::<std::ffi::c_void>();
+                let data: *mut AnyObject =
+                    msg_send![class!(NSData), dataWithBytes: bytes, length: png.len()];
+                let image: *mut AnyObject = msg_send![class!(NSImage), alloc];
                 msg_send![image, initWithData: data]
             }
             None => std::ptr::null_mut(),

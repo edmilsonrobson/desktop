@@ -318,22 +318,21 @@ pub fn sent(timestamp_ms: i64, now: DateTime<Local>) -> String {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod mac {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::ffi::{CStr, CString};
     use std::time::{Duration, Instant};
 
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     /// How long a formatter is kept: one made again picks up a changed setting (the clock,
     /// the region) without a relaunch.
     const KEPT: Duration = Duration::from_secs(60);
 
     struct Kept {
-        formatter: *mut Object,
+        formatter: *mut AnyObject,
         made: Instant,
         /// The language it spells in: Nimbra's, made again when that changes.
         language: crate::i18n::Language,
@@ -387,8 +386,9 @@ mod mac {
     pub fn week_start() -> chrono::Weekday {
         // SAFETY: Foundation's calendar for the user's settings, autoreleased; only read.
         let first: usize = unsafe {
-            let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
-            let calendar: *mut Object = msg_send![class!(NSCalendar), autoupdatingCurrentCalendar];
+            let pool: *mut AnyObject = msg_send![class!(NSAutoreleasePool), new];
+            let calendar: *mut AnyObject =
+                msg_send![class!(NSCalendar), autoupdatingCurrentCalendar];
             let first: usize = msg_send![calendar, firstWeekday];
             let _: () = msg_send![pool, drain];
             first
@@ -399,18 +399,18 @@ mod mac {
 
     /// A formatter for `template` in Nimbra's language with the Mac's region (German on a
     /// Mac set to Austria: "de_AT"), clock and time zone.
-    unsafe fn make(template: &str, language: crate::i18n::Language) -> Option<*mut Object> {
+    unsafe fn make(template: &str, language: crate::i18n::Language) -> Option<*mut AnyObject> {
         // SAFETY: Foundation objects made and used on this thread, inside the pool made
         // here and drained before each return.
         unsafe {
-            let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
-            let formatter: *mut Object = msg_send![class!(NSDateFormatter), new];
+            let pool: *mut AnyObject = msg_send![class!(NSAutoreleasePool), new];
+            let formatter: *mut AnyObject = msg_send![class!(NSDateFormatter), new];
             if formatter.is_null() {
                 let _: () = msg_send![pool, drain];
                 return None;
             }
-            let current: *mut Object = msg_send![class!(NSLocale), autoupdatingCurrentLocale];
-            let region: *mut Object = msg_send![current, countryCode];
+            let current: *mut AnyObject = msg_send![class!(NSLocale), autoupdatingCurrentLocale];
+            let region: *mut AnyObject = msg_send![current, countryCode];
             let region = if region.is_null() {
                 String::new()
             } else {
@@ -422,13 +422,14 @@ mod mac {
                 }
             };
             let id = CString::new(locale_id(language.id(), &region)).unwrap_or_default();
-            let id: *mut Object = msg_send![class!(NSString), stringWithUTF8String: id.as_ptr()];
-            let locale: *mut Object = msg_send![class!(NSLocale), localeWithLocaleIdentifier: id];
+            let id: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: id.as_ptr()];
+            let locale: *mut AnyObject =
+                msg_send![class!(NSLocale), localeWithLocaleIdentifier: id];
             let _: () = msg_send![formatter, setLocale: locale];
-            let zone: *mut Object = msg_send![class!(NSTimeZone), localTimeZone];
+            let zone: *mut AnyObject = msg_send![class!(NSTimeZone), localTimeZone];
             let _: () = msg_send![formatter, setTimeZone: zone];
             let template = CString::new(template).unwrap_or_default();
-            let template: *mut Object =
+            let template: *mut AnyObject =
                 msg_send![class!(NSString), stringWithUTF8String: template.as_ptr()];
             let _: () = msg_send![formatter, setLocalizedDateFormatFromTemplate: template];
             let _: () = msg_send![pool, drain];
@@ -452,15 +453,15 @@ mod mac {
         }
     }
 
-    unsafe fn text(formatter: *mut Object, timestamp_ms: i64) -> String {
+    unsafe fn text(formatter: *mut AnyObject, timestamp_ms: i64) -> String {
         // SAFETY: a live formatter of this thread, from `make`; the pool made here is
         // drained before returning.
         unsafe {
-            let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
+            let pool: *mut AnyObject = msg_send![class!(NSAutoreleasePool), new];
             let seconds = timestamp_ms as f64 / 1000.;
-            let date: *mut Object =
+            let date: *mut AnyObject =
                 msg_send![class!(NSDate), dateWithTimeIntervalSince1970: seconds];
-            let string: *mut Object = msg_send![formatter, stringFromDate: date];
+            let string: *mut AnyObject = msg_send![formatter, stringFromDate: date];
             let text = if string.is_null() {
                 String::new()
             } else {

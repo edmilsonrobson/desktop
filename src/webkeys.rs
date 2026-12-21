@@ -12,10 +12,9 @@
 //! the same: the page (`editor.html`) keeps those itself.
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod platform {
-    use objc::runtime::{BOOL, NO, Object};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     /// NSEventMaskKeyDown.
     const KEY_DOWN_MASK: u64 = 1 << 10;
@@ -28,19 +27,19 @@ mod platform {
     ///
     /// # Safety
     /// Main thread, with a live view.
-    pub unsafe fn mark_editor(view: *mut Object) {
+    pub unsafe fn mark_editor(view: *mut AnyObject) {
         // SAFETY: main thread and a live view, as the caller promises; the C string
         // outlives the call.
         unsafe {
             let name = std::ffi::CString::new(EDITOR).unwrap();
-            let name: *mut Object =
+            let name: *mut AnyObject =
                 msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
             let _: () = msg_send![view, setIdentifier: name];
         }
     }
 
     /// An arrow, Home, End or Page key (or another of AppKit's function keys), without ⌃.
-    unsafe fn navigation_key(event: *mut Object) -> bool {
+    unsafe fn navigation_key(event: *mut AnyObject) -> bool {
         // SAFETY: a live key-down event from `route`; the characters are checked for nil
         // and length before one is read.
         unsafe {
@@ -48,7 +47,7 @@ mod platform {
             if flags & CONTROL != 0 {
                 return false;
             }
-            let chars: *mut Object = msg_send![event, charactersIgnoringModifiers];
+            let chars: *mut AnyObject = msg_send![event, charactersIgnoringModifiers];
             if chars.is_null() {
                 return false;
             }
@@ -71,34 +70,36 @@ mod platform {
         let handler = block2::RcBlock::new(
             |event: *mut objc2::runtime::AnyObject| -> *mut objc2::runtime::AnyObject {
                 // SAFETY: AppKit calls this on the main thread with a live key-down event.
-                unsafe { route(event.cast()) }.cast()
+                unsafe { route(event) }
             },
         );
         // SAFETY: main thread; the monitor and its block live as long as the app.
         unsafe {
-            let monitor: *mut Object = msg_send![
+            let monitor: *mut AnyObject = msg_send![
                 class!(NSEvent),
-                addLocalMonitorForEventsMatchingMask: KEY_DOWN_MASK
+                addLocalMonitorForEventsMatchingMask: KEY_DOWN_MASK,
                 handler: &*handler
             ];
-            let _: *mut Object = msg_send![monitor, retain];
+            if !monitor.is_null() {
+                let _: *mut AnyObject = msg_send![monitor, retain];
+            }
         }
         std::mem::forget(handler);
     }
 
     /// The event, to go on as usual, or nothing once a web view has had it.
-    unsafe fn route(event: *mut Object) -> *mut Object {
+    unsafe fn route(event: *mut AnyObject) -> *mut AnyObject {
         // SAFETY: AppKit's monitor passes a live event on the main thread; its window and
         // first responder are checked for nil.
         unsafe {
             if !navigation_key(event) {
                 return event;
             }
-            let window: *mut Object = msg_send![event, window];
+            let window: *mut AnyObject = msg_send![event, window];
             if window.is_null() {
                 return event;
             }
-            let responder: *mut Object = msg_send![window, firstResponder];
+            let responder: *mut AnyObject = msg_send![window, firstResponder];
             if responder.is_null() || !inside_editor(responder) {
                 return event;
             }
@@ -108,16 +109,16 @@ mod platform {
     }
 
     /// The responder is the editor's web view, or a view inside it.
-    unsafe fn inside_editor(responder: *mut Object) -> bool {
+    unsafe fn inside_editor(responder: *mut AnyObject) -> bool {
         // SAFETY: a live first responder of the event's window, from `route`, on the main thread.
         unsafe {
-            let is_view: BOOL = msg_send![responder, isKindOfClass: class!(NSView)];
-            if is_view == NO {
+            let is_view: bool = msg_send![responder, isKindOfClass: class!(NSView)];
+            if !is_view {
                 return false;
             }
             let mut view = responder;
             while !view.is_null() {
-                let name: *mut Object = msg_send![view, identifier];
+                let name: *mut AnyObject = msg_send![view, identifier];
                 if !name.is_null() {
                     let name: *const std::os::raw::c_char = msg_send![name, UTF8String];
                     if !name.is_null()

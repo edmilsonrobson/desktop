@@ -3,10 +3,9 @@
 
 /// Shows `count` on the Dock icon, or nothing for zero.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 pub fn set_badge(count: u32) {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     let label = if count == 0 {
         String::new()
@@ -21,12 +20,13 @@ pub fn set_badge(count: u32) {
     // SAFETY: called on the main thread; the dock tile and the string are live AppKit
     // objects for the duration of the call.
     unsafe {
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-        let tile: *mut Object = msg_send![app, dockTile];
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let tile: *mut AnyObject = msg_send![app, dockTile];
         if tile.is_null() {
             return;
         }
-        let text: *mut Object = msg_send![class!(NSString), stringWithUTF8String: label.as_ptr()];
+        let text: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: label.as_ptr()];
         let _: () = msg_send![tile, setBadgeLabel: text];
     }
 }
@@ -60,7 +60,7 @@ unsafe extern "C" {}
 /// so on macOS 12 Settings leaves the switch out.
 #[cfg(target_os = "macos")]
 pub fn can_open_at_login() -> bool {
-    objc::runtime::Class::get("SMAppService").is_some()
+    objc2::runtime::AnyClass::get(c"SMAppService").is_some()
 }
 
 /// Whether macOS opened Nimbra as a login item. SMAppService starts the app with no
@@ -68,21 +68,21 @@ pub fn can_open_at_login() -> bool {
 /// app says so instead. It is only there while the app finishes launching, so this is
 /// asked once, at startup (`main`).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn opened_as_login_item() -> bool {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     const OPEN_APPLICATION: u32 = u32::from_be_bytes(*b"oapp"); // kAEOpenApplication
     const PROP_DATA: u32 = u32::from_be_bytes(*b"prdt"); // keyAEPropData
     const LOGIN_ITEM: u32 = u32::from_be_bytes(*b"lgit"); // keyAELaunchedAsLogInItem
     // SAFETY: main thread, inside applicationDidFinishLaunching; every object is checked
     // for nil before it is sent a message.
     unsafe {
-        let manager: *mut Object = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+        let manager: *mut AnyObject =
+            msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
         if manager.is_null() {
             return false;
         }
-        let event: *mut Object = msg_send![manager, currentAppleEvent];
+        let event: *mut AnyObject = msg_send![manager, currentAppleEvent];
         if event.is_null() {
             return false;
         }
@@ -90,7 +90,7 @@ pub fn opened_as_login_item() -> bool {
         if id != OPEN_APPLICATION {
             return false;
         }
-        let prop: *mut Object = msg_send![event, paramDescriptorForKeyword: PROP_DATA];
+        let prop: *mut AnyObject = msg_send![event, paramDescriptorForKeyword: PROP_DATA];
         if prop.is_null() {
             return false;
         }
@@ -102,14 +102,13 @@ pub fn opened_as_login_item() -> bool {
 /// Hides the app (⌘H) so it does not stay in front with no window: opened at login, Nimbra
 /// starts with its window hidden and the Dock brings it back.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn hide_app() {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     // SAFETY: main thread; the shared application exists once it has launched.
     unsafe {
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-        let nil: *mut Object = std::ptr::null_mut();
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let nil: *mut AnyObject = std::ptr::null_mut();
         let _: () = msg_send![app, hide: nil];
     }
 }
@@ -131,16 +130,15 @@ pub fn can_open_at_login() -> bool {
 
 /// Whether Nimbra is set to open at login.
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn opens_at_login() -> bool {
-    use objc::runtime::{Class, Object};
-    use objc::{msg_send, sel, sel_impl};
-    let Some(class) = Class::get("SMAppService") else {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    let Some(class) = AnyClass::get(c"SMAppService") else {
         return false;
     };
     // SAFETY: main thread; SMAppService exists (macOS 13+), checked above.
     unsafe {
-        let service: *mut Object = msg_send![class, mainAppService];
+        let service: *mut AnyObject = msg_send![class, mainAppService];
         if service.is_null() {
             return false;
         }
@@ -151,33 +149,32 @@ pub fn opens_at_login() -> bool {
 
 /// Turns opening at login on or off. Needs macOS 13 and the app bundle (Nimbra.app).
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 pub fn set_open_at_login(on: bool) -> Result<(), String> {
-    use objc::runtime::{BOOL, Class, NO, Object};
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
     if std::env::current_exe()
         .map(|exe| !exe.to_string_lossy().contains(".app/Contents/MacOS/"))
         .unwrap_or(true)
     {
         return Err(t!("system-login-item-needs-app").to_string());
     }
-    let Some(class) = Class::get("SMAppService") else {
+    let Some(class) = AnyClass::get(c"SMAppService") else {
         return Err(t!("system-login-item-needs-macos-13").to_string());
     };
     // SAFETY: main thread; SMAppService exists, checked above; the error out-pointer is
     // a local that AppKit may fill with an autoreleased NSError.
     unsafe {
-        let service: *mut Object = msg_send![class, mainAppService];
+        let service: *mut AnyObject = msg_send![class, mainAppService];
         if service.is_null() {
             return Err(t!("system-login-item-unavailable").to_string());
         }
-        let mut error: *mut Object = std::ptr::null_mut();
-        let ok: BOOL = if on {
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let ok: bool = if on {
             msg_send![service, registerAndReturnError: &mut error]
         } else {
             msg_send![service, unregisterAndReturnError: &mut error]
         };
-        if ok == NO {
+        if !ok {
             return Err(if on {
                 t!("system-login-item-refused-macos").to_string()
             } else {

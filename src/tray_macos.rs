@@ -2,19 +2,17 @@
 //! the menu bar's colours, with a menu: Open Nimbra, Check for Mail, Quit Nimbra. The Dock
 //! icon stays; closing the window hides it, as it always has.
 
-#![allow(unexpected_cfgs)] // emitted by the objc crate's macros
-
 use std::cell::Cell;
 
-use objc::declare::ClassDecl;
-use objc::runtime::{Class, Object, Sel};
-use objc::{class, msg_send, sel, sel_impl};
+use objc2::runtime::ClassBuilder;
+use objc2::runtime::{AnyClass, AnyObject, Sel};
+use objc2::{class, msg_send, sel};
 
 use super::Clicked;
 use crate::integration::{Event, post};
 
 /// The class that hears the menu's items.
-const TARGET: &str = "NimbraTrayTarget";
+const TARGET: &std::ffi::CStr = c"NimbraTrayTarget";
 
 /// The menu's labels, in the app's language.
 pub struct Labels {
@@ -29,46 +27,39 @@ thread_local! {
 }
 
 /// An NSString of `text` (autoreleased).
-unsafe fn ns_string(text: &str) -> *mut Object {
+unsafe fn ns_string(text: &str) -> *mut AnyObject {
     // SAFETY: the caller's; `text` is valid UTF-8 for its length.
     unsafe {
-        let object: *mut Object = msg_send![class!(NSString), alloc];
-        let object: *mut Object =
-            msg_send![object, initWithBytes: text.as_ptr() length: text.len() encoding: 4usize];
+        let object: *mut AnyObject = msg_send![class!(NSString), alloc];
+        let object: *mut AnyObject = msg_send![object,
+            initWithBytes: text.as_ptr().cast::<std::ffi::c_void>(),
+                   length: text.len(),
+                 encoding: 4usize];
         msg_send![object, autorelease]
     }
 }
 
-extern "C" fn open(_: &Object, _: Sel, _: *mut Object) {
+extern "C" fn open(_: &AnyObject, _: Sel, _: *mut AnyObject) {
     post(Event::Tray(Clicked::Open));
 }
 
-extern "C" fn check(_: &Object, _: Sel, _: *mut Object) {
+extern "C" fn check(_: &AnyObject, _: Sel, _: *mut AnyObject) {
     post(Event::Tray(Clicked::Check));
 }
 
-extern "C" fn quit(_: &Object, _: Sel, _: *mut Object) {
+extern "C" fn quit(_: &AnyObject, _: Sel, _: *mut AnyObject) {
     post(Event::Tray(Clicked::Quit));
 }
 
 /// The menu's target, made once and kept for the life of the app.
-fn target() -> Option<*mut Object> {
-    if Class::get(TARGET).is_none() {
-        let mut decl = ClassDecl::new(TARGET, class!(NSObject))?;
+fn target() -> Option<*mut AnyObject> {
+    if AnyClass::get(TARGET).is_none() {
+        let mut decl = ClassBuilder::new(TARGET, class!(NSObject))?;
         // SAFETY: the signatures match an action's (`-(void)name:(id)sender`).
         unsafe {
-            decl.add_method(
-                sel!(openNimbra:),
-                open as extern "C" fn(&Object, Sel, *mut Object),
-            );
-            decl.add_method(
-                sel!(checkMail:),
-                check as extern "C" fn(&Object, Sel, *mut Object),
-            );
-            decl.add_method(
-                sel!(quitNimbra:),
-                quit as extern "C" fn(&Object, Sel, *mut Object),
-            );
+            decl.add_method(sel!(openNimbra:), open as extern "C" fn(_, _, _));
+            decl.add_method(sel!(checkMail:), check as extern "C" fn(_, _, _));
+            decl.add_method(sel!(quitNimbra:), quit as extern "C" fn(_, _, _));
         }
         decl.register();
     }
@@ -77,11 +68,11 @@ fn target() -> Option<*mut Object> {
     }
     let made = MADE.with(Cell::get);
     if made != 0 {
-        return Some(made as *mut Object);
+        return Some(made as *mut AnyObject);
     }
-    let class = Class::get(TARGET)?;
+    let class = AnyClass::get(TARGET)?;
     // SAFETY: main thread; a new NSObject of our class, kept (never released).
-    let object: *mut Object = unsafe { msg_send![class, new] };
+    let object: *mut AnyObject = unsafe { msg_send![class, new] };
     (!object.is_null()).then(|| {
         MADE.with(|m| m.set(object as usize));
         object
@@ -98,20 +89,20 @@ pub fn install(labels: Labels) -> bool {
     };
     // SAFETY: main thread; AppKit objects made and wired here, the item retained in ITEM.
     unsafe {
-        let bar: *mut Object = msg_send![class!(NSStatusBar), systemStatusBar];
+        let bar: *mut AnyObject = msg_send![class!(NSStatusBar), systemStatusBar];
         // NSVariableStatusItemLength.
-        let item: *mut Object = msg_send![bar, statusItemWithLength: -1.0f64];
+        let item: *mut AnyObject = msg_send![bar, statusItemWithLength: -1.0f64];
         if item.is_null() {
             return false;
         }
-        let item: *mut Object = msg_send![item, retain];
-        let button: *mut Object = msg_send![item, button];
+        let item: *mut AnyObject = msg_send![item, retain];
+        let button: *mut AnyObject = msg_send![item, button];
         if !button.is_null() {
             let bytes = include_bytes!("../assets/tray-macos.png");
-            let data: *mut Object = msg_send![class!(NSData),
-                dataWithBytes: bytes.as_ptr() length: bytes.len()];
-            let image: *mut Object = msg_send![class!(NSImage), alloc];
-            let image: *mut Object = msg_send![image, initWithData: data];
+            let data: *mut AnyObject = msg_send![class!(NSData),
+                dataWithBytes: bytes.as_ptr().cast::<std::ffi::c_void>(), length: bytes.len()];
+            let image: *mut AnyObject = msg_send![class!(NSImage), alloc];
+            let image: *mut AnyObject = msg_send![image, initWithData: data];
             if !image.is_null() {
                 // 24 by 18 points (the PNG is drawn at 2x, from Figma's Menu bar icon ·
                 // macOS); a template takes the bar's colour.
@@ -123,7 +114,7 @@ pub fn install(labels: Labels) -> bool {
             }
             let _: () = msg_send![button, setToolTip: ns_string("Nimbra")];
         }
-        let menu: *mut Object = msg_send![class!(NSMenu), new];
+        let menu: *mut AnyObject = msg_send![class!(NSMenu), new];
         let empty = ns_string("");
         for (label, action) in [
             (labels.open.as_str(), Some(sel!(openNimbra:))),
@@ -131,11 +122,11 @@ pub fn install(labels: Labels) -> bool {
             ("", None),
             (labels.quit.as_str(), Some(sel!(quitNimbra:))),
         ] {
-            let entry: *mut Object = match action {
+            let entry: *mut AnyObject = match action {
                 Some(action) => {
-                    let entry: *mut Object = msg_send![class!(NSMenuItem), alloc];
-                    let entry: *mut Object = msg_send![entry,
-                        initWithTitle: ns_string(label) action: action keyEquivalent: empty];
+                    let entry: *mut AnyObject = msg_send![class!(NSMenuItem), alloc];
+                    let entry: *mut AnyObject = msg_send![entry,
+                        initWithTitle: ns_string(label), action: action, keyEquivalent: empty];
                     let _: () = msg_send![entry, setTarget: target];
                     msg_send![entry, autorelease]
                 }
@@ -152,13 +143,13 @@ pub fn install(labels: Labels) -> bool {
 
 /// Takes the icon out of the menu bar.
 pub fn remove() {
-    let item = ITEM.with(|i| i.replace(0)) as *mut Object;
+    let item = ITEM.with(|i| i.replace(0)) as *mut AnyObject;
     if item.is_null() {
         return;
     }
     // SAFETY: main thread; the item retained by `install`.
     unsafe {
-        let bar: *mut Object = msg_send![class!(NSStatusBar), systemStatusBar];
+        let bar: *mut AnyObject = msg_send![class!(NSStatusBar), systemStatusBar];
         let _: () = msg_send![bar, removeStatusItem: item];
         let _: () = msg_send![item, release];
     }

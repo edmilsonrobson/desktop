@@ -19,17 +19,17 @@ pub fn install() {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod install_platform {
-    use objc::runtime::{BOOL, Class, Imp, Method, NO, Object, Sel, method_setImplementation};
-    use objc::{sel, sel_impl};
+    use objc2::ffi::method_setImplementation;
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Method, Sel};
+    use objc2::sel;
 
-    extern "C" fn never(_: &Object, _: Sel) -> BOOL {
-        NO
+    extern "C" fn never(_: &AnyObject, _: Sel) -> Bool {
+        Bool::NO
     }
 
     pub fn run() {
-        let Some(panel) = Class::get("GPUIPanel") else {
+        let Some(panel) = AnyClass::get(c"GPUIPanel") else {
             return;
         };
         // GPUI's own answer (yes), on the class itself: never one it inherits, which would be
@@ -45,8 +45,8 @@ mod install_platform {
         // function has the method's signature, BOOL (id, SEL), and only this class (GPUI's
         // pop-ups) answers differently; its windows can still take the keyboard.
         unsafe {
-            let imp = std::mem::transmute::<extern "C" fn(&Object, Sel) -> BOOL, Imp>(never);
-            method_setImplementation(method as *const Method as *mut Method, imp);
+            let imp = std::mem::transmute::<extern "C" fn(&AnyObject, Sel) -> Bool, Imp>(never);
+            method_setImplementation(method as *const Method, imp);
         }
     }
 }
@@ -80,13 +80,12 @@ const SETTLE: Curve = [0.16, 1., 0.3, 1.];
 const AWAY: Curve = [0.4, 0., 1., 1.];
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod platform {
     use std::cell::Cell;
 
     use crate::appkit::{NSRect, ns_window};
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     thread_local! {
         /// The main window's NSWindow, as last drawn (`note_main`).
@@ -113,22 +112,22 @@ mod platform {
     ///
     /// # Safety
     /// Main thread only.
-    unsafe fn timing(curve: super::Curve) -> *mut Object {
+    unsafe fn timing(curve: super::Curve) -> *mut AnyObject {
         // `functionWithControlPoints::::` has unnamed parts, which `msg_send!` cannot spell.
         type Send = unsafe extern "C" fn(
-            *const objc::runtime::Class,
-            objc::runtime::Sel,
+            *const objc2::runtime::AnyClass,
+            objc2::runtime::Sel,
             f32,
             f32,
             f32,
             f32,
-        ) -> *mut Object;
+        ) -> *mut AnyObject;
         // SAFETY: objc_msgSend with the signature of +[CAMediaTimingFunction
         // functionWithControlPoints::::] (four floats in, an object out), on the main
         // thread as `timing` asks.
         unsafe {
             let send: Send = std::mem::transmute(objc_msgSend as *const ());
-            let select = objc::runtime::Sel::register("functionWithControlPoints::::");
+            let select = objc2::runtime::Sel::register(c"functionWithControlPoints::::");
             let [a, b, c, d] = curve;
             send(class!(CAMediaTimingFunction), select, a, b, c, d)
         }
@@ -139,22 +138,22 @@ mod platform {
     /// # Safety
     /// Main thread only, with a live NSWindow.
     unsafe fn animated(
-        ns_window: *mut Object,
+        ns_window: *mut AnyObject,
         seconds: f64,
         curve: super::Curve,
-        animate: impl FnOnce(*mut Object),
+        animate: impl FnOnce(*mut AnyObject),
     ) {
         // SAFETY: main thread and a live NSWindow, as the caller promises; the animation
         // group begun here is ended below.
         unsafe {
             let _: () = msg_send![class!(NSAnimationContext), beginGrouping];
-            let context: *mut Object = msg_send![class!(NSAnimationContext), currentContext];
+            let context: *mut AnyObject = msg_send![class!(NSAnimationContext), currentContext];
             let _: () = msg_send![context, setDuration: seconds];
             let timing = timing(curve);
             if !timing.is_null() {
                 let _: () = msg_send![context, setTimingFunction: timing];
             }
-            let animator: *mut Object = msg_send![ns_window, animator];
+            let animator: *mut AnyObject = msg_send![ns_window, animator];
             animate(animator);
             let _: () = msg_send![class!(NSAnimationContext), endGrouping];
         }
@@ -167,7 +166,7 @@ mod platform {
     /// # Safety
     /// Main thread only, with a live NSWindow.
     unsafe fn slide(
-        ns_window: *mut Object,
+        ns_window: *mut AnyObject,
         from: f64,
         to: f64,
         seconds: f64,
@@ -177,20 +176,20 @@ mod platform {
         // SAFETY: main thread and a live NSWindow, as the caller promises; its content view
         // is checked for nil.
         unsafe {
-            let view: *mut Object = msg_send![ns_window, contentView];
+            let view: *mut AnyObject = msg_send![ns_window, contentView];
             if view.is_null() {
                 return;
             }
-            let layer: *mut Object = msg_send![view, layer];
+            let layer: *mut AnyObject = msg_send![view, layer];
             if layer.is_null() {
                 return;
             }
-            let path: *mut Object = msg_send![class!(NSString),
+            let path: *mut AnyObject = msg_send![class!(NSString),
                 stringWithUTF8String: c"transform.translation.y".as_ptr()];
-            let animation: *mut Object =
+            let animation: *mut AnyObject =
                 msg_send![class!(CABasicAnimation), animationWithKeyPath: path];
-            let from: *mut Object = msg_send![class!(NSNumber), numberWithDouble: from];
-            let to: *mut Object = msg_send![class!(NSNumber), numberWithDouble: to];
+            let from: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: from];
+            let to: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: to];
             let _: () = msg_send![animation, setFromValue: from];
             let _: () = msg_send![animation, setToValue: to];
             let _: () = msg_send![animation, setDuration: seconds];
@@ -199,14 +198,14 @@ mod platform {
                 let _: () = msg_send![animation, setTimingFunction: timing];
             }
             if hold {
-                let forwards: *mut Object = msg_send![class!(NSString),
+                let forwards: *mut AnyObject = msg_send![class!(NSString),
                     stringWithUTF8String: c"forwards".as_ptr()];
                 let _: () = msg_send![animation, setFillMode: forwards];
                 let _: () = msg_send![animation, setRemovedOnCompletion: false];
             }
-            let key: *mut Object =
+            let key: *mut AnyObject =
                 msg_send![class!(NSString), stringWithUTF8String: c"nimbra.slide".as_ptr()];
-            let _: () = msg_send![layer, addAnimation: animation forKey: key];
+            let _: () = msg_send![layer, addAnimation: animation, forKey: key];
         }
     }
 
@@ -242,10 +241,10 @@ mod platform {
             // The window in front: the app's key window, else its main one, else (the app not
             // in front yet, as it starts) Nimbra's main window. Never the pop-up itself, which
             // is key already when it takes the keyboard.
-            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-            let key: *mut Object = msg_send![app, keyWindow];
-            let main: *mut Object = msg_send![app, mainWindow];
-            let noted = MAIN.with(Cell::get) as *mut Object;
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let key: *mut AnyObject = msg_send![app, keyWindow];
+            let main: *mut AnyObject = msg_send![app, mainWindow];
+            let noted = MAIN.with(Cell::get) as *mut AnyObject;
             let Some(parent) = [key, main, noted]
                 .into_iter()
                 .find(|w| !w.is_null() && *w != ns_window)
@@ -255,7 +254,7 @@ mod platform {
             let level: isize = msg_send![parent, level];
             let _: () = msg_send![ns_window, setLevel: level];
             // NSWindowAbove = 1.
-            let _: () = msg_send![parent, addChildWindow: ns_window ordered: 1isize];
+            let _: () = msg_send![parent, addChildWindow: ns_window, ordered: 1isize];
         }
     }
 
@@ -276,13 +275,13 @@ mod platform {
         // SAFETY: main thread, a live NSWindow (and the main window's, while it is noted).
         unsafe {
             if attach {
-                let key: *mut Object = if over_key {
-                    let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+                let key: *mut AnyObject = if over_key {
+                    let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
                     msg_send![app, keyWindow]
                 } else {
                     std::ptr::null_mut()
                 };
-                let main = MAIN.with(Cell::get) as *mut Object;
+                let main = MAIN.with(Cell::get) as *mut AnyObject;
                 let parent = if key.is_null() || key == ns_window {
                     main
                 } else {
@@ -292,7 +291,7 @@ mod platform {
                     let level: isize = msg_send![parent, level];
                     let _: () = msg_send![ns_window, setLevel: level];
                     // NSWindowAbove = 1.
-                    let _: () = msg_send![parent, addChildWindow: ns_window ordered: 1isize];
+                    let _: () = msg_send![parent, addChildWindow: ns_window, ordered: 1isize];
                 }
             }
             let _: () = msg_send![ns_window, setAlphaValue: 0f64];
@@ -309,13 +308,13 @@ mod platform {
                 // an account was signed out) leaves that one in front: the main window goes
                 // back behind it, with the notice.
                 if attach && !over_key {
-                    let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-                    let key: *mut Object = msg_send![app, keyWindow];
-                    let main = MAIN.with(Cell::get) as *mut Object;
+                    let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+                    let key: *mut AnyObject = msg_send![app, keyWindow];
+                    let main = MAIN.with(Cell::get) as *mut AnyObject;
                     if !key.is_null() && !main.is_null() && key != main && key != ns_window {
                         let number: isize = msg_send![key, windowNumber];
                         // NSWindowBelow = -1.
-                        let _: () = msg_send![main, orderWindow: -1isize relativeTo: number];
+                        let _: () = msg_send![main, orderWindow: -1isize, relativeTo: number];
                     }
                 }
                 animated(ns_window, super::ENTER, super::SETTLE, |animator| {
@@ -346,7 +345,7 @@ mod platform {
                 let _: () = msg_send![animator, setAlphaValue: 0f64];
             });
             // A notice (a child of the main window, `enter`) sinks back the way it came.
-            let parent: *mut Object = msg_send![ns_window, parentWindow];
+            let parent: *mut AnyObject = msg_send![ns_window, parentWindow];
             if !parent.is_null() {
                 slide(ns_window, 0., -super::RISE, super::FADE, super::AWAY, true);
             }
@@ -358,10 +357,10 @@ mod platform {
     pub fn screen_number_at(at: (f64, f64)) -> Option<u32> {
         // SAFETY: class methods and getters on live AppKit objects, on the main thread.
         unsafe {
-            let screens: *mut Object = msg_send![class!(NSScreen), screens];
+            let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
             let count: usize = msg_send![screens, count];
             for i in 0..count {
-                let screen: *mut Object = msg_send![screens, objectAtIndex: i];
+                let screen: *mut AnyObject = msg_send![screens, objectAtIndex: i];
                 let frame: NSRect = msg_send![screen, frame];
                 let inside = at.0 >= frame.origin.x
                     && at.0 < frame.origin.x + frame.size.width
@@ -382,7 +381,7 @@ mod platform {
         let ns_window = ns_window(window)?;
         // SAFETY: main thread, a live NSWindow and its screen.
         unsafe {
-            let screen: *mut Object = msg_send![ns_window, screen];
+            let screen: *mut AnyObject = msg_send![ns_window, screen];
             if screen.is_null() {
                 return None;
             }
@@ -394,13 +393,13 @@ mod platform {
     ///
     /// # Safety
     /// Main thread only, with a live NSScreen.
-    unsafe fn screen_number(screen: *mut Object) -> Option<u32> {
+    unsafe fn screen_number(screen: *mut AnyObject) -> Option<u32> {
         // SAFETY: main thread and a live NSScreen, as the caller promises.
         unsafe {
-            let description: *mut Object = msg_send![screen, deviceDescription];
-            let key: *mut Object = msg_send![class!(NSString),
+            let description: *mut AnyObject = msg_send![screen, deviceDescription];
+            let key: *mut AnyObject = msg_send![class!(NSString),
                 stringWithUTF8String: c"NSScreenNumber".as_ptr()];
-            let number: *mut Object = msg_send![description, objectForKey: key];
+            let number: *mut AnyObject = msg_send![description, objectForKey: key];
             if number.is_null() {
                 return None;
             }
@@ -414,14 +413,14 @@ mod platform {
     pub fn visible_area(number: u32) -> Option<(f64, f64, f64, f64)> {
         // SAFETY: class methods and getters on live AppKit objects, on the main thread.
         unsafe {
-            let screens: *mut Object = msg_send![class!(NSScreen), screens];
+            let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
             let count: usize = msg_send![screens, count];
             for i in 0..count {
-                let screen: *mut Object = msg_send![screens, objectAtIndex: i];
-                let description: *mut Object = msg_send![screen, deviceDescription];
-                let key: *mut Object = msg_send![class!(NSString),
+                let screen: *mut AnyObject = msg_send![screens, objectAtIndex: i];
+                let description: *mut AnyObject = msg_send![screen, deviceDescription];
+                let key: *mut AnyObject = msg_send![class!(NSString),
                     stringWithUTF8String: c"NSScreenNumber".as_ptr()];
-                let value: *mut Object = msg_send![description, objectForKey: key];
+                let value: *mut AnyObject = msg_send![description, objectForKey: key];
                 if value.is_null() {
                     continue;
                 }
@@ -445,15 +444,14 @@ mod platform {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod cursor {
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
 
     pub fn pointing(on: bool) {
         // SAFETY: main thread; NSCursor's shared cursors live for the app's whole run.
         unsafe {
-            let cursor: *mut Object = if on {
+            let cursor: *mut AnyObject = if on {
                 msg_send![class!(NSCursor), pointingHandCursor]
             } else {
                 msg_send![class!(NSCursor), arrowCursor]

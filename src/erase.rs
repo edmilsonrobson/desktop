@@ -270,13 +270,13 @@ fn shape(bounds: Bounds<Pixels>, radius: f32) -> Option<gpui::Path> {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)] // emitted by the objc crate's macros
 mod platform {
     use std::ffi::CStr;
     use std::sync::OnceLock;
 
-    use objc::runtime::{Class, Imp, Object, Sel};
-    use objc::{msg_send, sel, sel_impl};
+    use objc2::ffi::class_replaceMethod;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{msg_send, sel};
 
     /// What GPUI's Metal renderer calls the pipeline that draws paths.
     const LABEL: &CStr = c"path_tiles";
@@ -285,32 +285,26 @@ mod platform {
 
     #[link(name = "Metal", kind = "framework")]
     unsafe extern "C" {
-        fn MTLCopyAllDevices() -> *mut Object;
+        fn MTLCopyAllDevices() -> *mut AnyObject;
     }
 
-    #[link(name = "objc")]
-    unsafe extern "C" {
-        fn class_getMethodImplementation(class: *const Class, sel: Sel) -> Imp;
-        fn class_replaceMethod(
-            class: *const Class,
-            sel: Sel,
-            imp: Imp,
-            types: *const std::os::raw::c_char,
-        ) -> *const std::ffi::c_void;
-    }
-
-    type Build = unsafe extern "C" fn(&Object, Sel, *mut Object, *mut *mut Object) -> *mut Object;
+    type Build = unsafe extern "C" fn(
+        &AnyObject,
+        Sel,
+        *mut AnyObject,
+        *mut *mut AnyObject,
+    ) -> *mut AnyObject;
 
     /// Each kind of GPU's class, and its own way to build a pipeline.
     static BUILDERS: OnceLock<Vec<(usize, Build)>> = OnceLock::new();
 
     extern "C" fn build(
-        this: &Object,
+        this: &AnyObject,
         sel: Sel,
-        descriptor: *mut Object,
-        error: *mut *mut Object,
-    ) -> *mut Object {
-        let class = this.class() as *const Class as usize;
+        descriptor: *mut AnyObject,
+        error: *mut *mut AnyObject,
+    ) -> *mut AnyObject {
+        let class = this.class() as *const AnyClass as usize;
         let original = BUILDERS
             .get()
             .and_then(|all| all.iter().find(|(kind, _)| *kind == class));
@@ -321,12 +315,13 @@ mod platform {
         // GPUI's path pipeline is changed, and only its blend.
         unsafe {
             if !descriptor.is_null() {
-                let label: *mut Object = msg_send![descriptor, label];
+                let label: *mut AnyObject = msg_send![descriptor, label];
                 if !label.is_null() {
                     let text: *const std::os::raw::c_char = msg_send![label, UTF8String];
                     if !text.is_null() && CStr::from_ptr(text) == LABEL {
-                        let all: *mut Object = msg_send![descriptor, colorAttachments];
-                        let target: *mut Object = msg_send![all, objectAtIndexedSubscript: 0usize];
+                        let all: *mut AnyObject = msg_send![descriptor, colorAttachments];
+                        let target: *mut AnyObject =
+                            msg_send![all, objectAtIndexedSubscript: 0usize];
                         // Nothing of the path, and what is there less the path's coverage.
                         let _: () = msg_send![target, setSourceRGBBlendFactor: ZERO];
                         let _: () = msg_send![target, setSourceAlphaBlendFactor: ZERO];
@@ -356,11 +351,16 @@ mod platform {
             let count: usize = msg_send![devices, count];
             let mut found: Vec<(usize, Build)> = Vec::new();
             for i in 0..count {
-                let device: *mut Object = msg_send![devices, objectAtIndex: i];
-                let class = (*device).class() as *const Class;
-                if !found.iter().any(|(kind, _)| *kind == class as usize) {
-                    let original = class_getMethodImplementation(class, sel);
-                    found.push((class as usize, std::mem::transmute::<Imp, Build>(original)));
+                let device: *mut AnyObject = msg_send![devices, objectAtIndex: i];
+                let class = (*device).class();
+                let kind = class as *const AnyClass as usize;
+                if !found.iter().any(|(seen, _)| *seen == kind)
+                    && let Some(original) = class.instance_method(sel)
+                {
+                    found.push((
+                        kind,
+                        std::mem::transmute::<Imp, Build>(original.implementation()),
+                    ));
                 }
             }
             let _: () = msg_send![devices, release];
@@ -368,12 +368,22 @@ mod platform {
                 return;
             }
             let replacement = std::mem::transmute::<
-                extern "C" fn(&Object, Sel, *mut Object, *mut *mut Object) -> *mut Object,
+                extern "C" fn(
+                    &AnyObject,
+                    Sel,
+                    *mut AnyObject,
+                    *mut *mut AnyObject,
+                ) -> *mut AnyObject,
                 Imp,
             >(build);
             for (class, _) in BUILDERS.get().into_iter().flatten() {
                 // Only used where the class inherits the method: id (id, SEL, id, id *).
-                class_replaceMethod(*class as *const Class, sel, replacement, c"@@:@^@".as_ptr());
+                class_replaceMethod(
+                    *class as *mut AnyClass,
+                    sel,
+                    replacement,
+                    c"@@:@^@".as_ptr(),
+                );
             }
         }
     }

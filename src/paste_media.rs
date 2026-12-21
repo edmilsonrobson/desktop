@@ -501,53 +501,55 @@ pub fn read_clipboard(cx: &gpui::App) -> Option<ClipboardMedia> {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unexpected_cfgs)]
 fn read_macos_pasteboard() -> Option<ClipboardMedia> {
-    use objc::runtime::{BOOL, NO, Object, YES};
-    use objc::{class, msg_send, sel, sel_impl};
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
     use std::ffi::CStr;
     use std::os::raw::c_char;
 
     const UTF8: usize = 4;
-    unsafe fn ns_string(text: &str) -> *mut Object {
+    unsafe fn ns_string(text: &str) -> *mut AnyObject {
         // SAFETY: an NSString made from the bytes and length of a valid UTF-8 str, then
         // autoreleased.
         unsafe {
-            let s: *mut Object = msg_send![class!(NSString), alloc];
-            let s: *mut Object =
-                msg_send![s, initWithBytes: text.as_ptr() length: text.len() encoding: UTF8];
+            let s: *mut AnyObject = msg_send![class!(NSString), alloc];
+            let s: *mut AnyObject = msg_send![s,
+                initWithBytes: text.as_ptr().cast::<std::ffi::c_void>(),
+                       length: text.len(),
+                     encoding: UTF8];
             msg_send![s, autorelease]
         }
     }
 
-    objc::rc::autoreleasepool(|| {
+    objc2::rc::autoreleasepool(|_| {
         // SAFETY: main thread AppKit calls against NSPasteboard.generalPasteboard with null
         // checks on every returned pointer and slices copied out before pool drain.
         unsafe {
-            let pb: *mut Object = msg_send![class!(NSPasteboard), generalPasteboard];
+            let pb: *mut AnyObject = msg_send![class!(NSPasteboard), generalPasteboard];
             if pb.is_null() {
                 return None;
             }
             // 1. Copied files from Finder (public.file-url).
-            let classes: *mut Object = msg_send![class!(NSArray), arrayWithObject: class!(NSURL)];
+            let classes: *mut AnyObject =
+                msg_send![class!(NSArray), arrayWithObject: class!(NSURL)];
             let key = ns_string("NSPasteboardURLReadingFileURLsOnlyKey");
-            let yes: *mut Object = msg_send![class!(NSNumber), numberWithBool: YES];
-            let opts: *mut Object =
-                msg_send![class!(NSDictionary), dictionaryWithObject: yes forKey: key];
-            let urls: *mut Object = msg_send![pb, readObjectsForClasses: classes options: opts];
+            let yes: *mut AnyObject = msg_send![class!(NSNumber), numberWithBool: true];
+            let opts: *mut AnyObject =
+                msg_send![class!(NSDictionary), dictionaryWithObject: yes, forKey: key];
+            let urls: *mut AnyObject = msg_send![pb, readObjectsForClasses: classes, options: opts];
             if !urls.is_null() {
                 let count: usize = msg_send![urls, count];
                 let mut paths = Vec::new();
                 for i in 0..count {
-                    let url: *mut Object = msg_send![urls, objectAtIndex: i];
+                    let url: *mut AnyObject = msg_send![urls, objectAtIndex: i];
                     if url.is_null() {
                         continue;
                     }
-                    let is_file: BOOL = msg_send![url, isFileURL];
-                    if is_file == NO {
+                    let is_file: bool = msg_send![url, isFileURL];
+                    if !is_file {
                         continue;
                     }
-                    let path: *mut Object = msg_send![url, path];
+                    let path: *mut AnyObject = msg_send![url, path];
                     if path.is_null() {
                         continue;
                     }
@@ -566,7 +568,7 @@ fn read_macos_pasteboard() -> Option<ClipboardMedia> {
 
             // 2. Text with a picture of it beside (Word, Excel, iWork): pasted as text.
             let string_for = |uti: &str| -> Option<String> {
-                let s: *mut Object = msg_send![pb, stringForType: ns_string(uti)];
+                let s: *mut AnyObject = msg_send![pb, stringForType: ns_string(uti)];
                 if s.is_null() {
                     return None;
                 }
@@ -587,7 +589,7 @@ fn read_macos_pasteboard() -> Option<ClipboardMedia> {
                 "org.webmproject.webp",
                 "public.tiff",
             ] {
-                let data: *mut Object = msg_send![pb, dataForType: ns_string(uti)];
+                let data: *mut AnyObject = msg_send![pb, dataForType: ns_string(uti)];
                 if data.is_null() {
                     continue;
                 }
@@ -595,9 +597,9 @@ fn read_macos_pasteboard() -> Option<ClipboardMedia> {
                 if len == 0 {
                     continue;
                 }
-                let ptr: *const u8 = msg_send![data, bytes];
+                let ptr: *const std::ffi::c_void = msg_send![data, bytes];
                 if !ptr.is_null() {
-                    let bytes = std::slice::from_raw_parts(ptr, len).to_vec();
+                    let bytes = std::slice::from_raw_parts(ptr.cast::<u8>(), len).to_vec();
                     return Some(ClipboardMedia::Image(bytes));
                 }
             }
